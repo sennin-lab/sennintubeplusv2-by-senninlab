@@ -362,10 +362,26 @@
                     <span class="setting-description">動画再生ページで初期使用されるソース（Stream / NoCookie / Education）を設定します。</span>
                 </div>
                 <select class="setting-select" id="pref-embed-mode">
-                    <option value="stream">Stream (独自ストリーム / デフォルト)</option>
-                    <option value="nocookie">NoCookie (YouTube 埋め込み)</option>
+                    <option value="stream">Stream (独自ストリーム)</option>
+                    <option value="nocookie">NoCookie (YouTube 埋め込み / デフォルト)</option>
                     <option value="edu">Education (YouTube 教育用埋め込み)</option>
                 </select>
+            </div>
+
+            <div class="setting-row">
+                <div class="setting-label-group">
+                    <span class="setting-label">検索結果に Shorts を表示</span>
+                    <span class="setting-description">オフ（既定）の間は検索結果と Shorts 欄を表示しません。</span>
+                </div>
+                <label class="switch"><input type="checkbox" id="pref-show-shorts"><span class="slider"></span></label>
+            </div>
+
+            <div class="setting-row">
+                <div class="setting-label-group">
+                    <span class="setting-label">画像プロキシを使う</span>
+                    <span class="setting-description">オフ（既定）の間は画像を YouTube から直接読み込みます。オンにすると仙人tube経由で中継します。</span>
+                </div>
+                <label class="switch"><input type="checkbox" id="pref-image-proxy"><span class="slider"></span></label>
             </div>
         </section>
 
@@ -454,9 +470,28 @@
         });
 
         // --- 設定値の読み込みと初期化 ---
-        const savedEmbedMode = localStorage.getItem('pref_embed_mode') || 'stream';
+        const savedEmbedMode = localStorage.getItem('pref_embed_mode') || 'nocookie';
         const savedTheme = localStorage.getItem('pref_theme') || 'system';
         const isHistoryPaused = localStorage.getItem('yt_pause_history') === 'true';
+
+        // サーバー側 (検索結果・画像) が読む設定はCookieにも保存する
+        function getCookie(name) {
+            const hit = document.cookie.split('; ').find((c) => c.startsWith(name + '='));
+            return hit ? decodeURIComponent(hit.split('=')[1]) : '';
+        }
+        function setPrefCookie(name, on) {
+            document.cookie = name + '=' + (on ? '1' : '0') + '; path=/; max-age=31536000; SameSite=Lax';
+        }
+        $('#pref-show-shorts').prop('checked', getCookie('pref_show_shorts') === '1');
+        $('#pref-image-proxy').prop('checked', getCookie('pref_image_proxy') === '1');
+        $('#pref-show-shorts').change(function () {
+            setPrefCookie('pref_show_shorts', this.checked);
+            showToast(this.checked ? 'Shorts を検索結果に表示します' : 'Shorts を検索結果から非表示にしました');
+        });
+        $('#pref-image-proxy').change(function () {
+            setPrefCookie('pref_image_proxy', this.checked);
+            showToast(this.checked ? '画像プロキシをオンにしました' : '画像プロキシをオフにしました（直接読み込み）');
+        });
 
         $('#pref-embed-mode').val(savedEmbedMode);
         $('#pref-theme').val(savedTheme);

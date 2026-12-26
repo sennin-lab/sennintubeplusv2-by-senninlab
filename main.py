@@ -249,12 +249,18 @@ async def suggest(keyword: str):
 
 
 @app.get("/proxy/thumb")
-async def proxy_thumb(v: str):
+async def proxy_thumb(v: str, request: Request = None):
+    from app.prefs import image_proxy_enabled, direct_thumb_url
+    # 画像プロキシは設定でオンにされた時だけ中継する。既定は i.ytimg.com へ直接読みに行く。
+    if request is None or not image_proxy_enabled(request):
+        return RedirectResponse(direct_thumb_url(v), status_code=302,
+                                headers={"Cache-Control": "public, max-age=300"})
+
     from app.search import fetch_with_inflight, client_session
     cache_key = f"thumb:{v}"
 
     async def _do_fetch():
-        thumb_url = f"https://i.ytimg.com/vi/{v}/mqdefault.jpg"
+        thumb_url = direct_thumb_url(v)
         try:
             resp = await client_session.get(thumb_url, timeout=3.0)
             if resp.status_code == 200:
@@ -275,8 +281,8 @@ async def proxy_thumb(v: str):
 
 
 @app.get("/thumbnail")
-async def thumbnail(v: str):
-    return await proxy_thumb(v)
+async def thumbnail(v: str, request: Request = None):
+    return await proxy_thumb(v, request)
 
 
 @app.get("/games", response_class=HTMLResponse)

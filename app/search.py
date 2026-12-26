@@ -11,7 +11,7 @@ from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
-from app import upstream
+from app.choco.invidious import proxy_parallel as choco_proxy_parallel
 
 # ロギング設定
 logger = logging.getLogger(__name__)
@@ -277,6 +277,17 @@ def _rank_instances(instances: List[str]) -> List[str]:
     return sorted(shuffled, key=score)
 
 
+def _is_short_item(item: Any) -> bool:
+    """Invidious の動画項目が Shorts (60秒以下) かどうか。"""
+    if not isinstance(item, dict) or item.get("type") != "video":
+        return False
+    try:
+        length = int(item.get("lengthSeconds") or 0)
+    except (TypeError, ValueError):
+        return False
+    return 0 < length <= 60
+
+
 def _is_valid_invidious_response(res: Any) -> bool:
     """Invidious レスポンスの妥当性を検証"""
     if not res:
@@ -356,7 +367,7 @@ async def fetch_invidious(
         if params:
             path += "?" + urlencode(params, doseq=True)
 
-        result = await upstream.proxy_parallel(
+        result = await choco_proxy_parallel(
             list_type,
             path,
             list_url=list_url,
@@ -377,6 +388,14 @@ async def search(
     force_instance: str = Query(None),
 ):
     """検索エンドポイント（安定化版）"""
+    from app.prefs import show_shorts
+    from app.video import icon_url_for_channel
+
+    # Shorts は設定で「表示する」にされない限り、検索結果からも Shorts タブからも外す
+    show_short = show_shorts(request)
+    if type == "short" and not show_short:
+        type = "video"
+
     try:
         search_type = type if type != "short" else "video"
         query_q = q if type != "short" else f"{q} shorts"
@@ -397,6 +416,8 @@ async def search(
             return templates.TemplateResponse("apitimeout.html", {"request": request})
 
         results_raw = data if isinstance(data, list) else []
+        if not show_short:
+            results_raw = [item for item in results_raw if not _is_short_item(item)]
 
         # 結果タイプ別にフィルタリング
         if type == "short":
@@ -464,6 +485,12 @@ async def search(
                 for item in results_raw
             ]
 
+        # チャンネルアイコンはチャンネルIDから仙人tube側で生成する
+        for item in results:
+            author_id = str(item.get("authorId") or "").strip()
+            if author_id and item.get("type") in ("video", "channel", "playlist", None):
+                item["authorThumbnails"] = [{"url": icon_url_for_channel(author_id), "width": 88, "height": 88}]
+
         response = templates.TemplateResponse(
             "search.html",
             {
@@ -472,6 +499,7 @@ async def search(
                 "results": results,
                 "type": type,
                 "page": page,
+                "show_shorts": show_short,
             },
         )
 

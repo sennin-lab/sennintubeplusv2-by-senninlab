@@ -343,7 +343,9 @@ async def channel(
         channel_data = fetched_res.get("channel", {})
         
         author_name = DataParser.extract_channel_name(channel_data)
-        author_icon = DataParser.extract_author_icon(channel_data)
+        # チャンネルアイコンはチャンネルIDから仙人tube側で生成する (外部URLを直接使わない)
+        from app.video import icon_url_for_channel
+        author_icon = icon_url_for_channel(ucid) if ucid else DataParser.extract_author_icon(channel_data)
         banner_url = DataParser.extract_banner_url(channel_data)
         
         raw_sub_count = (

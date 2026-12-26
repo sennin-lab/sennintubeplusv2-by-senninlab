@@ -100,7 +100,7 @@ Invidiousのインスタンスがダウンしているか、YouTube側にブロ�
 
 
 ---
-## 上流取得の方式について
+## 上流取得の方式について（choco-server）
 Invidious への取得処理（インスタンス一覧の取得、キャッシュ、全インスタンスへの並列リクエストと先着採用）は、
 Choco-Tube-Plus（https://github.com/kuru-bana/choco-tube-plus）およびその派生の choco-server の方式を参考に `app/upstream.py` へ移植しています。
 Choco-Tube-Plus License 1.0 に従い、非商用での利用・公開運営に限ります。

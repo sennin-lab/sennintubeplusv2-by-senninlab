@@ -13,7 +13,7 @@ from urllib.parse import quote, urlparse, urljoin
 
 import httpx
 from fastapi import APIRouter, Query, Request
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.templating import Jinja2Templates
 
 from app.search import (
@@ -24,6 +24,18 @@ from app.search import (
 )
 
 logger = logging.getLogger(__name__)
+
+from app.choco.cache import TTLCache as _ChocoTTLCache
+from app.choco.invidious import proxy_parallel as choco_proxy_parallel
+from app.choco.routers.videos import get_videoinfo_data
+
+_ICON_ID_RE = re.compile(r"^[A-Za-z0-9_.@\-]{1,64}$")
+_icon_cache: "_ChocoTTLCache[str, str]" = _ChocoTTLCache(default_ttl=3600, max_entries=2000)
+
+
+def icon_url_for_channel(channel_id: str) -> str:
+    """チャンネルIDから仙人tube側のアイコンURLを作る。"""
+    return f"/icon/channel/{quote(channel_id, safe='')}"
 
 router = APIRouter()
 
@@ -1151,41 +1163,61 @@ async def fetch_video_info_invidious_robust(
     return None
 
 
+def _choco_info_to_sennin(data: Dict[str, Any]) -> Dict[str, Any]:
+    """choco の videoinfo 形式を仙人tube の画面用の形へ。
+
+    チャンネルアイコンは外部URLを直接使わず、チャンネルIDから仙人tube側で生成する
+    (/icon/channel/{id})。関連動画のサムネイルも /thumbnail 経由 (画像プロキシ設定に従う)。
+    """
+    out = dict(data)
+    author_id = str(out.get("authorId") or "").strip()
+    out["authorIcon"] = icon_url_for_channel(author_id) if author_id else ""
+    out["api_used"] = "choco"
+
+    related: List[Dict[str, Any]] = []
+    for item in out.get("recommendedVideos") or []:
+        if not isinstance(item, dict) or not item.get("videoId"):
+            continue
+        related.append({
+            "videoId": item.get("videoId"),
+            "video_id": item.get("videoId"),
+            "title": item.get("title", ""),
+            "author": item.get("author", ""),
+            "authorId": item.get("authorId", ""),
+            "lengthSeconds": item.get("lengthSeconds", 0),
+            "view_count_text": item.get("viewCountText") or _format_view_count(item.get("viewCount")),
+            "publishedText": item.get("publishedText", ""),
+            "thumbnail": f"/thumbnail?v={quote(str(item.get('videoId')), safe='')}",
+        })
+    out["recommendedVideos"] = related
+    return out
+
+
+def _format_view_count(count: Any) -> str:
+    try:
+        n = int(count or 0)
+    except (TypeError, ValueError):
+        return ""
+    return f"{n:,} 回視聴" if n else ""
+
+
 async def fetch_video_info(
     video_id: str,
     force_instance: Optional[str] = None,
     api: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
-    cache_key = f"video_info:{video_id}:{force_instance or ''}:{api or 'auto'}"
-
-    cached = await _cache_get(cache_key)
-    if cached is not None:
-        return cached
-
-    if api == "invidious":
-        result = await fetch_video_info_invidious_robust(video_id, force_instance)
-
-    elif api == "piped":
-        data = await _fetch_piped_data(video_id)
-        result = _piped_to_video_info(data, video_id) if data else None
-        if result:
-            result["api_used"] = "piped"
-
-    elif api == "sia":
-        result = await fetch_sia_video(video_id)
-        if result:
-            result["api_used"] = "sia"
-
-    elif api == "sennin":
-        result = await fetch_sennin_video_info(video_id)
-
-    else:
-        result = await _fetch_video_info_fastest(video_id, force_instance)
-
-    if result:
-        await _cache_set(cache_key, result, CACHE_CONFIG["video_info"])
-
-    return result
+    """動画情報は choco-server の videoinfo パイプラインをそのまま使う
+    (Invidious/Piped レース → 不足分の補完 → 10分キャッシュ)。"""
+    try:
+        data = await get_videoinfo_data(video_id, nocache=bool(force_instance))
+    except LookupError:
+        return None
+    except Exception as exc:
+        logger.warning("choco videoinfo failed for %s: %s", video_id, exc)
+        return None
+    if not isinstance(data, dict) or not data.get("title"):
+        return None
+    return _choco_info_to_sennin(data)
 
 
 async def _fetch_video_info_fastest(
@@ -2407,6 +2439,40 @@ async def shorts_player(
 _VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{6,20}$")
 
 
+@router.get("/icon/channel/{channel_id}")
+async def channel_icon(channel_id: str):
+    """チャンネルアイコン。IDから choco の channel 情報を引き、そのアイコンURLへ転送する。
+    画像バイトは仙人tubeを経由しない (画像プロキシ設定とは無関係)。"""
+    if not _ICON_ID_RE.match(channel_id):
+        return Response(status_code=404)
+
+    cached = _icon_cache.get(channel_id)
+    if cached:
+        return RedirectResponse(cached, status_code=302,
+                                headers={"Cache-Control": "public, max-age=3600"})
+    try:
+        result = await choco_proxy_parallel(
+            "channel", f"/api/v1/channels/{quote(channel_id, safe='')}"
+        )
+    except Exception as exc:
+        logger.debug("channel icon lookup failed for %s: %s", channel_id, exc)
+        return Response(status_code=404, headers={"Cache-Control": "public, max-age=300"})
+
+    data = result.get("data") if isinstance(result, dict) else None
+    thumbs = (data or {}).get("authorThumbnails") or [] if isinstance(data, dict) else []
+    url = ""
+    for thumb in thumbs:
+        if isinstance(thumb, dict) and thumb.get("url"):
+            url = thumb["url"]  # 最後が最大サイズ
+    if not url:
+        return Response(status_code=404, headers={"Cache-Control": "public, max-age=300"})
+
+    absolute = urljoin(str(result.get("used_instance", "")).rstrip("/") + "/", url)
+    _icon_cache.set(channel_id, absolute)
+    return RedirectResponse(absolute, status_code=302,
+                            headers={"Cache-Control": "public, max-age=3600"})
+
+
 @router.get("/api/comments/{video_id}")
 async def api_comments(
     video_id: str,
@@ -2419,6 +2485,12 @@ async def api_comments(
 
     sort = "new" if sort == "new" else "top"
     comments = await fetch_comments(video_id, force_instance=force_instance, api=api, sort=sort)
+    # コメントのアイコンもチャンネルIDから仙人tube側で生成する
+    for c in comments or []:
+        if isinstance(c, dict):
+            cid = str(c.get("authorId") or "").strip()
+            if cid and _ICON_ID_RE.match(cid):
+                c["authorIcon"] = icon_url_for_channel(cid)
     return JSONResponse(
         {"comments": comments, "count": len(comments)},
         headers={"Cache-Control": "public, max-age=60"},
@@ -2491,6 +2563,9 @@ async def api_video(video_id: str):
             "subscribersText": data.get("subCountText", ""),
             "description": data.get("descriptionHtml") or (data.get("description", "") or "").replace("\n", "<br>"),
             "api_used": data.get("api_used", "unknown"),
+            "recommended": [
+                r for r in (data.get("recommendedVideos") or []) if isinstance(r, dict)
+            ],
         },
         headers={"Cache-Control": "public, max-age=60"},
     )
@@ -2544,136 +2619,49 @@ async def watch(
     stream_api: Optional[str] = Query(None, alias="stream_api"),
     api: Optional[str] = Query(None),
 ):
-    resolved_info_api = info_api or api or None
-    resolved_stream_api = stream_api or api or None
+    """ページ枠は即座に返す。動画情報(/api/video)・ストリーム(/api/streams)・
+    関連動画・コメントは、それぞれ取得できた順にブラウザ側から表示する。
+    プレイリストだけは短時間だけ待って、間に合えばサーバー側で描画する。"""
+    if not _VIDEO_ID_RE.match(v):
+        return templates.TemplateResponse("404.html", {"request": request}, status_code=404)
 
-    try:
-        video_task = asyncio.create_task(
-            fetch_video_info(v, force_instance=force_instance, api=resolved_info_api)
-        )
-        stream_task = asyncio.create_task(
-            fetch_fastest_stream_urls(
-                v, api=resolved_stream_api, force_instance=force_instance
-            )
-        )
-        playlist_task = asyncio.create_task(
-            _fetch_playlist(playlist_id, force_instance)
-        )
-
-        # コメントは描画後に /api/comments/{id} で非同期取得する(ここでは待たない)。
-        # 動画情報・ストリームは最大 STREAM_WAIT_SECONDS 待ち、取れた分でページを描画する。
-        # プレイリストは描画を遅らせない: 動画・ストリームだけを待ち、プレイリストは間に合った場合のみ使う
-        video_data, stream_data = await _wait_for_results(
-            [video_task, stream_task],
-            timeout=STREAM_WAIT_SECONDS,
-        )
-        playlist_data = (
-            playlist_task.result()
-            if playlist_task.done() and not playlist_task.cancelled() and playlist_task.exception() is None
-            else None
-        )
-        if not playlist_task.done():
-            playlist_task.add_done_callback(lambda t: t.cancelled() or t.exception())
-
-        v_data = video_data if isinstance(video_data, dict) else {}
-        s_data = stream_data if isinstance(stream_data, dict) else {}
-        p_data = playlist_data if isinstance(playlist_data, dict) else {}
-
-        playlist_videos = []
-
-        for item in (p_data.get("videos", []) or []):
-            if not isinstance(item, dict):
-                continue
-            playlist_videos.append(
-                {
+    playlist_videos: List[Dict[str, Any]] = []
+    if playlist_id:
+        try:
+            p_data = await asyncio.wait_for(_fetch_playlist(playlist_id, force_instance), timeout=2.0)
+        except Exception:
+            p_data = None
+        for item in ((p_data or {}).get("videos", []) or []):
+            if isinstance(item, dict):
+                playlist_videos.append({
                     "videoId": item.get("videoId"),
                     "title": item.get("title"),
                     "author": item.get("author"),
-                }
-            )
+                })
 
-        stream_urls = s_data.get("streamUrls", [])
-        video_urls = s_data.get("videoUrls", [])
-
-        if not stream_urls and v_data:
-            fallback = _normalize_invidious_streams(v_data, base=v_data.get("_instance", ""))
-            stream_urls = fallback.get("streamUrls", [])
-            video_urls = fallback.get("videoUrls", [])
-
-        recommended = []
-
-        for item in (v_data.get("recommendedVideos", []) or []):
-            if not isinstance(item, dict):
-                continue
-            recommended.append(
-                {
-                    "video_id": item.get("video_id") or item.get("videoId"),
-                    "title": item.get("title"),
-                    "author": item.get("author"),
-                    "view_count_text": (
-                        item.get("view_count_text") or item.get("viewCountText")
-                    ),
-                    "thumbnail": item.get("thumbnail", ""),
-                }
-            )
-
-        author_icon = v_data.get("authorIcon") or ""
-
-        if not author_icon:
-            thumbnails = v_data.get("authorThumbnails", [])
-            if isinstance(thumbnails, list) and thumbnails:
-                last = thumbnails[-1]
-                if isinstance(last, dict):
-                    author_icon = last.get("url", "")
-
-        formatted_comments: List[Dict[str, Any]] = []
-
-        info_api_used = v_data.get("api_used") or v_data.get("_source") or "unknown"
-        stream_api_used = s_data.get("stream_api_used") or "unknown"
-
-        return templates.TemplateResponse(
-            "watch.html",
-            {
-                "request": request,
-                "videoid": v,
-                "nocookie_url": _nocookie_url(v),
-                "video_title": v_data.get("title") or s_data.get("title", ""),
-                "videourls": video_urls,
-                "streamUrls": stream_urls,
-                "author": v_data.get("author") or s_data.get("author", ""),
-                "author_id": v_data.get("authorId") or s_data.get("authorId", ""),
-                "author_icon": author_icon,
-                "subscribers_count": v_data.get("subCountText", "非公開"),
-                "view_count": v_data.get("viewCount", s_data.get("viewCount", 0)),
-                "like_count": v_data.get("likeCount", 0),
-                "description": (
-                    v_data.get("descriptionHtml")
-                    or (v_data.get("description", "") or "").replace("\n", "<br>")
-                ),
-                "published": v_data.get("publishedText", ""),
-                "comments": formatted_comments,
-                "recommended_videos": recommended,
-                "playlist_videos": playlist_videos,
-                "playlist_id": playlist_id,
-                "info_api_used": info_api_used,
-                "stream_api_used": stream_api_used,
-                "api_used": info_api_used,
-            },
-        )
-
-    except httpx.TimeoutException:
-        logger.error("Timeout in watch: %s", v)
-        return templates.TemplateResponse("apitimeout.html", {"request": request})
-
-    except Exception as exc:
-        logger.error("Error in watch %s: %s", v, exc)
-
-        try:
-            instances = await get_video_back_instances()
-        except Exception:
-            instances = []
-
-        return templates.TemplateResponse(
-            "apiallerror.html",
-            {"request": request, "instances": instances},
-        )
+    return templates.TemplateResponse(
+        "watch.html",
+        {
+            "request": request,
+            "videoid": v,
+            "nocookie_url": _nocookie_url(v),
+            "video_title": "",
+            "videourls": [],
+            "streamUrls": [],
+            "author": "",
+            "author_id": "",
+            "author_icon": "",
+            "subscribers_count": "",
+            "view_count": 0,
+            "like_count": 0,
+            "description": "",
+            "published": "",
+            "comments": [],
+            "recommended_videos": [],
+            "playlist_videos": playlist_videos,
+            "playlist_id": playlist_id,
+            "info_api_used": "",
+            "stream_api_used": "",
+            "api_used": "",
+        },
+    )

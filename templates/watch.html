@@ -1451,7 +1451,9 @@
     }
 
     function safeImageUrl(u) {
-        return typeof u === 'string' && /^(https?:)?\/\//.test(u) ? u : '';
+        if (typeof u !== 'string') return '';
+        if (/^\/(?!\/)/.test(u)) return u; // 仙人tube側のパス (/icon/..., /thumbnail?...)
+        return /^(https?:)?\/\//.test(u) ? u : '';
     }
 
     function hasCommentItems() { return !!commentList.querySelector('.yt-comment-item:not(.yt-comment-skeleton)'); }
@@ -1715,8 +1717,19 @@
         }
         const avatarLink = document.getElementById('channel-avatar');
         if (avatarLink && info.authorId) avatarLink.href = `/channel/${encodeURIComponent(info.authorId)}`;
-        const avatarImg = avatarLink ? avatarLink.querySelector('img') : null;
-        if (avatarImg && info.authorIcon) { avatarImg.src = info.authorIcon; avatarImg.style.display = ''; }
+        const iconSrc = safeImageUrl(info.authorIcon);
+        if (avatarLink && iconSrc) {
+            let avatarImg = avatarLink.querySelector('img');
+            if (!avatarImg) {
+                avatarImg = document.createElement('img');
+                avatarImg.alt = '';
+                avatarImg.decoding = 'async';
+                avatarImg.onerror = () => { avatarImg.style.display = 'none'; };
+                avatarLink.appendChild(avatarImg);
+            }
+            avatarImg.src = iconSrc;
+            avatarImg.style.display = '';
+        }
 
         const viewsEl = document.querySelector('.yt-description-header > span');
         if (viewsEl && info.viewCount) viewsEl.textContent = `${Number(info.viewCount).toLocaleString('ja-JP')} 回視聴`;
@@ -1724,12 +1737,66 @@
         const body = document.getElementById('description-body');
         if (body && info.description) body.innerHTML = info.description;
 
+        renderRecommended(info.recommended);
         saveWatchHistory(); // 同じ動画は重複せず、タイトルを更新する
+    }
+
+    // 関連動画は動画情報が届いた時点で描画する (サーバー描画を待たない)
+    function renderRecommended(items) {
+        const col = document.getElementById('recommend-column');
+        if (!col || !Array.isArray(items) || !items.length) return;
+        if (col.querySelector('.yt-recommend-card')) return;
+        const frag = document.createDocumentFragment();
+        items.forEach((v) => {
+            if (!v || !v.videoId) return;
+            const a = document.createElement('a');
+            a.className = 'yt-recommend-card';
+            a.href = '/watch?v=' + encodeURIComponent(v.videoId);
+            const wrap = document.createElement('div');
+            wrap.className = 'yt-recommend-thumb-wrapper';
+            const img = document.createElement('img');
+            img.className = 'yt-recommend-thumb';
+            img.loading = 'lazy';
+            img.decoding = 'async';
+            img.alt = '';
+            img.src = v.thumbnail || ('/thumbnail?v=' + encodeURIComponent(v.videoId));
+            img.onerror = () => { img.style.opacity = '0.3'; };
+            wrap.appendChild(img);
+            const details = document.createElement('div');
+            details.className = 'yt-recommend-details';
+            const title = document.createElement('div');
+            title.className = 'yt-recommend-title';
+            title.textContent = v.title || '';
+            const meta = document.createElement('div');
+            meta.className = 'yt-recommend-meta';
+            const author = document.createElement('div');
+            author.textContent = v.author || '';
+            const views = document.createElement('div');
+            views.textContent = v.view_count_text || '';
+            meta.append(author, views);
+            details.append(title, meta);
+            a.append(wrap, details);
+            frag.appendChild(a);
+        });
+        col.appendChild(frag);
+    }
+
+    // ストリームはサーバー描画を待たず、取得でき次第候補に入れる
+    async function loadStreamsFromApi() {
+        try {
+            const data = await fetchJson(`/api/streams/${encodeURIComponent(videoId)}`, STREAM_REFRESH_TIMEOUT_MS);
+            if (data && orderCandidates(data.streamUrls, data.videoUrls).length) {
+                setCandidates(data.streamUrls, data.videoUrls);
+            }
+        } catch (e) {
+            console.warn('[player] stream load failed', e);
+        }
     }
 
     // ---------- Init ----------
     setCandidates(SERVER_STREAMS, SERVER_VIDEO_URLS);
     if (!SERVER_HAS_INFO) loadVideoInfoFromApi();
+    if (!SERVER_STREAMS.length && !SERVER_VIDEO_URLS.length) loadStreamsFromApi();
     setQualityLabel('自動');
     loadComments();
 
@@ -1752,7 +1819,7 @@
         document.getElementById('cpMuteToggle').checked = video.muted;
 
         // Restore the saved mode. Stream mode starts playback; embeds replace it.
-        const preferredEmbedMode = lsGet('pref_embed_mode') || 'stream';
+        const preferredEmbedMode = lsGet('pref_embed_mode') || 'nocookie';
         selectSourceMode(preferredEmbedMode, { silent: true, persist: false });
 
         updateApiDisplay();
