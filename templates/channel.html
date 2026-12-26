@@ -452,7 +452,7 @@
             {% endif %}
 
             <div class="channel-actions">
-                <button id="subscribe-btn" class="yt-sub-btn" onclick="toggleSubscribe('{{ ucid }}')">
+                <button id="subscribe-btn" class="yt-sub-btn" data-ucid="{{ ucid }}" data-name="{{ author|e }}" data-icon="{{ author_icon|e }}" onclick="toggleSubscribe(this)">
                     <span class="material-symbols-outlined" id="sub-icon" style="font-size: 18px; display: none;">notifications</span>
                     <span id="sub-text">チャンネル登録</span>
                 </button>
@@ -610,26 +610,15 @@
         }
     }
 
-    function toggleSubscribe(ucid) {
-        if (!ucid) return;
-        let subs = JSON.parse(localStorage.getItem('subscribed_channels') || '[]');
-        const isSubscribed = subs.includes(ucid);
-
-        if (isSubscribed) {
-            subs = subs.filter(id => id !== ucid);
-        } else {
-            subs.push(ucid);
-        }
-        localStorage.setItem('subscribed_channels', JSON.stringify(subs));
-        updateSubscribeState(!isSubscribed);
+    function toggleSubscribe(btn) {
+        const meta = { ucid: btn.dataset.ucid || '', name: btn.dataset.name || '', icon: btn.dataset.icon || '' };
+        if (!meta.ucid) return;
+        updateSubscribeState(SenninSubs.toggle(meta));
     }
 
     window.addEventListener('DOMContentLoaded', () => {
         const ucid = '{{ ucid }}';
-        if (ucid) {
-            const subs = JSON.parse(localStorage.getItem('subscribed_channels') || '[]');
-            updateSubscribeState(subs.includes(ucid));
-        }
+        if (ucid) updateSubscribeState(SenninSubs.has(ucid));
     });
 </script>
 {% endblock %}

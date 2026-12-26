@@ -1,0 +1,113 @@
+{# 無限スクロールの読み込み表示 (検索ページと同じ見た目): スピナー + スケルトンカード #}
+<style>
+    /* --- 読み込みアニメーション（スケルトン） --- */
+    .skeleton-card {
+        display: flex;
+        flex-direction: column;
+        border-radius: 12px;
+        overflow: hidden;
+        pointer-events: none;
+    }
+
+    .skeleton-thumbnail, .skeleton-thumb {
+        width: 100%;
+        padding-top: 56.25%;
+        border-radius: 12px;
+        background-color: var(--yt-chip-bg, #e5e5e5);
+        animation: skeletonLoading 1.5s infinite ease-in-out;
+    }
+
+    .home-shorts-container .skeleton-card .skeleton-thumb {
+        padding-top: 0;
+        aspect-ratio: 9 / 16;
+    }
+
+    .skeleton-info {
+        display: flex;
+        padding: 12px 0 0 0;
+        gap: 12px;
+    }
+
+    .skeleton-details {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        gap: 8px;
+    }
+
+    .skeleton-line, .skeleton-text {
+        height: 14px;
+        border-radius: 4px;
+        background-color: var(--yt-chip-bg, #e5e5e5);
+        margin-top: 6px;
+        animation: skeletonLoading 1.5s infinite ease-in-out;
+    }
+
+    .skeleton-text.short {
+        width: 60%;
+    }
+
+    .skeleton-line.title-1 { width: 90%; height: 16px; }
+    .skeleton-line.title-2 { width: 60%; height: 16px; }
+    .skeleton-line.author  { width: 40%; }
+    .skeleton-line.meta    { width: 50%; }
+
+    .skeleton-pulse {
+        animation: skeletonLoading 1.5s infinite ease-in-out;
+    }
+
+    @keyframes skeletonLoading {
+        0% { opacity: 0.4; }
+        50% { opacity: 0.8; }
+        100% { opacity: 0.4; }
+    }
+
+
+    #infinite-loader {
+        display: none;
+        justify-content: center;
+        align-items: center;
+        padding: 32px 0;
+    }
+    .yt-spinner {
+        width: 36px;
+        height: 36px;
+        border: 3px solid var(--yt-border-color);
+        border-top-color: var(--yt-text-primary);
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin {
+        to { transform: rotate(360deg); }
+    }
+</style>
+
+<div id="infinite-loader" aria-hidden="true">
+    <div class="yt-spinner"></div>
+</div>
+
+<script>
+// 検索ページと同じ読み込み表示。スケルトンは読み込み中だけ grid に入れ、終わったら消す。
+window.InfiniteLoader = (function () {
+    const SKELETON = '<div class="skeleton-thumbnail"></div>'
+        + '<div class="skeleton-info"><div class="skeleton-details">'
+        + '<div class="skeleton-line title-1"></div><div class="skeleton-line title-2"></div>'
+        + '<div class="skeleton-line author"></div><div class="skeleton-line meta"></div>'
+        + '</div></div>';
+    return {
+        show() { const el = document.getElementById('infinite-loader'); if (el) el.style.display = 'flex'; },
+        hide() { const el = document.getElementById('infinite-loader'); if (el) el.style.display = 'none'; },
+        addSkeletons(container, count) {
+            for (let i = 0; i < (count || 4); i++) {
+                const card = document.createElement('div');
+                card.className = 'skeleton-card temp-main-skeleton';
+                card.innerHTML = SKELETON;
+                container.appendChild(card);
+            }
+        },
+        removeSkeletons() {
+            document.querySelectorAll('.temp-main-skeleton').forEach((n) => n.remove());
+        },
+    };
+})();
+</script>

@@ -192,7 +192,21 @@
         background: var(--surface); border: 1px solid var(--border);
         padding: 2px 10px; border-radius: var(--radius-pill);
     }
-    .yt-description-body { white-space: pre-wrap; word-break: break-word; margin: 0; padding: 0; }
+    .yt-description-body { white-space: normal; word-break: break-word; margin: 0; padding: 0; line-height: 1.6; }
+    .yt-rich-link {
+        display: inline-block; max-width: 100%; vertical-align: bottom;
+        padding: 1px 8px; margin: 1px 0; border-radius: 999px;
+        background: rgba(62, 166, 255, 0.12); color: var(--accent, #3ea6ff);
+        text-decoration: none; font-size: 0.92em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .yt-rich-link:hover { background: rgba(62, 166, 255, 0.22); text-decoration: underline; }
+    .yt-timestamp {
+        display: inline; border: none; padding: 0 4px; margin: 0; border-radius: 4px; cursor: pointer;
+        background: rgba(127, 127, 127, 0.16); color: var(--accent, #3ea6ff); font: inherit; font-weight: 600;
+        font-variant-numeric: tabular-nums;
+    }
+    .yt-timestamp:hover { background: rgba(62, 166, 255, 0.28); }
+    .yt-timestamp:focus-visible { outline: 2px solid var(--accent, #3ea6ff); outline-offset: 1px; }
     .yt-description-toggle-btn {
         background: none; border: none; padding: 0; margin-top: var(--space-2);
         color: var(--text); font: inherit; font-size: 0.875rem; font-weight: 600;
@@ -217,56 +231,6 @@
         .skeleton-box, .yt-spinner { animation: none; }
     }
 
-    /* ---- Comments ---- */
-    .yt-comments-container { margin-top: var(--space-2); text-align: left; }
-    .yt-comments-header {
-        display: flex; align-items: baseline; justify-content: space-between;
-        font-weight: 700; font-size: 1.05rem; margin-bottom: var(--space-4);
-    }
-    #comment-list { display: flex; flex-direction: column; gap: var(--space-3); }
-    .yt-comment-item {
-        display: flex; gap: 12px;
-        padding: 12px 14px;
-        border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        background: var(--surface-raised);
-    }
-    .yt-comment-avatar {
-        width: 36px; height: 36px; border-radius: 50%;
-        flex-shrink: 0; object-fit: cover;
-        background: var(--chip);
-    }
-    .yt-comment-avatar-fallback {
-        display: inline-flex; align-items: center; justify-content: center;
-        font-size: 0.9rem; font-weight: 600; color: var(--text-secondary);
-    }
-    .yt-comment-body { min-width: 0; flex: 1; }
-    .yt-comment-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 0.8rem; }
-    .yt-comment-author { font-weight: 600; color: var(--text); }
-    .yt-comment-time { color: var(--text-secondary); font-size: 0.75rem; }
-    .yt-comment-text {
-        margin-top: 6px;
-        font-size: 0.9rem; line-height: 1.55;
-        color: var(--text);
-        white-space: pre-line;
-        word-break: break-word;
-    }
-    .yt-comment-foot {
-        display: flex; gap: 14px; align-items: center;
-        margin-top: 8px; font-size: 0.78rem; color: var(--text-secondary);
-    }
-    .yt-comment-foot span { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
-    .yt-comment-skeleton .skeleton-box { display: block; }
-    .yt-comment-skel-avatar { width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0; }
-    .yt-comment-state {
-        display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2);
-        padding: var(--space-4);
-        border: 1px dashed var(--border); border-radius: var(--radius-md);
-        color: var(--text-secondary); font-size: 0.9rem;
-    }
-    .yt-comment-state p { margin: 0; }
-
-
     /* プレイリストパネルの開閉アニメーション */
     .yt-playlist-panel { transform-origin: top right; }
     .yt-playlist-panel.is-closing { animation: playlistOut .36s cubic-bezier(.4,0,.2,1) forwards; overflow: hidden; pointer-events: none; }
@@ -286,30 +250,6 @@
     .yt-playlist-reopen.show { display: block; animation: playlistIn .3s ease; }
 
     /* ---- Recommendations and playlist ---- */
-    .yt-recommend-card {
-        display: flex; gap: 10px;
-        text-decoration: none; color: inherit;
-        padding: 6px; border-radius: var(--radius-md);
-        transition: background-color 0.15s ease;
-    }
-    .yt-recommend-card:hover { background-color: var(--hover); }
-    .yt-recommend-thumb-wrapper {
-        position: relative; width: 168px; aspect-ratio: 16 / 9;
-        border-radius: 10px; overflow: hidden; flex-shrink: 0;
-        background-color: #000;
-    }
-    .yt-recommend-thumb { width: 100%; height: 100%; object-fit: cover; transition: transform 0.25s ease; }
-    .yt-recommend-card:hover .yt-recommend-thumb { transform: scale(1.04); }
-    .yt-recommend-details { display: flex; flex-direction: column; gap: 4px; min-width: 0; text-align: left; }
-    .yt-recommend-title {
-        font-size: 0.875rem; font-weight: 600; line-height: 1.3;
-        color: var(--text);
-        display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-    }
-    .yt-recommend-meta { font-size: 0.75rem; color: var(--text-secondary); line-height: 1.35; }
-    .yt-recommend-skeleton-card { display: flex; gap: 10px; padding: 6px; }
-    .yt-recommend-skeleton-thumb { width: 168px; aspect-ratio: 16 / 9; border-radius: 10px; flex-shrink: 0; }
-    .yt-recommend-skeleton-info { flex: 1; display: flex; flex-direction: column; gap: 6px; }
 
     .yt-playlist-panel {
         background: var(--surface-raised);
@@ -595,16 +535,7 @@
     <div class="yt-modal-content">
         <button type="button" class="yt-modal-close" aria-label="閉じる" onclick="closeModal()"><i class="fas fa-times"></i></button>
         <h3 id="dl-modal-title" class="yt-modal-title"><i class="fas fa-download"></i>動画を保存</h3>
-        <div id="dl-list">
-            {% for stream in streamUrls or [] %}
-            {% if stream.url %}
-            <div class="yt-dl-item">
-                <div><strong>{{ stream.resolution }}</strong><span class="yt-dl-format">({{ stream.format }})</span></div>
-                <a href="{{ stream.url }}" download class="yt-pill-button yt-dl-btn">ダウンロード</a>
-            </div>
-            {% endif %}
-            {% endfor %}
-        </div>
+        <div id="dl-list" class="yt-dl-list"></div>
     </div>
 </div>
 
@@ -753,25 +684,6 @@
                         </div>
                     </div>
 
-                    <div class="yt-custom-select" id="apiInfoSelect">
-                        <button type="button" class="yt-pill-button" id="apiInfoTrigger" aria-haspopup="true" onclick="toggleApiInfoDropdown(event)">
-                            <span class="yt-api-status active"></span>
-                            <span id="apiInfoLabel">API: 情報を確認中</span>
-                            <i class="fas fa-chevron-down yt-chevron"></i>
-                        </button>
-                        <div class="yt-select-dropdown" id="apiInfoDropdown">
-                            <div class="yt-dropdown-section">
-                                <div class="yt-dropdown-label">情報取得API</div>
-                                <div id="infoApiDisplay" class="yt-dropdown-value">取得中...</div>
-                                <div id="infoApiStatusDisplay" class="yt-dropdown-note"></div>
-                            </div>
-                            <div class="yt-dropdown-section">
-                                <div class="yt-dropdown-label">ストリーム取得API</div>
-                                <div id="streamApiDisplay" class="yt-dropdown-value">取得中...</div>
-                                <div id="streamApiStatusDisplay" class="yt-dropdown-note"></div>
-                            </div>
-                        </div>
-                    </div>
                 </div>
             </div>
 
@@ -787,30 +699,7 @@
                 <button type="button" class="yt-description-toggle-btn" id="desc-toggle-btn" aria-expanded="false" onclick="toggleDescription()">...もっと見る</button>
             </div>
 
-            <section class="yt-comments-container" aria-labelledby="comments-title">
-                <div class="yt-comments-header"><span id="comments-title">コメント</span></div>
-                <div id="comment-list" data-server="{{ '1' if comments else '0' }}" aria-busy="false">
-                    {% for c in comments or [] %}
-                    <article class="yt-comment-item">
-                        {% if c.authorIcon %}
-                        <img class="yt-comment-avatar" src="{{ c.authorIcon }}" alt="" loading="lazy" decoding="async" onerror="this.style.display='none'">
-                        {% else %}
-                        <span class="yt-comment-avatar yt-comment-avatar-fallback" aria-hidden="true">{{ (c.author or '?')[:1] }}</span>
-                        {% endif %}
-                        <div class="yt-comment-body">
-                            <div class="yt-comment-meta"><span class="yt-comment-author">{{ c.author }}</span><span class="yt-comment-time">{{ c.publishedText }}</span></div>
-                            <div class="yt-comment-text">{{ (c.content or '')|trim }}</div>
-                            {% if c.likeCount or c.replyCount %}
-                            <div class="yt-comment-foot">
-                                {% if c.likeCount %}<span><i class="far fa-thumbs-up"></i> {{ "{:,}".format(c.likeCount|int) }}</span>{% endif %}
-                                {% if c.replyCount %}<span>返信 {{ "{:,}".format(c.replyCount|int) }}件</span>{% endif %}
-                            </div>
-                            {% endif %}
-                        </div>
-                    </article>
-                    {% endfor %}
-                </div>
-            </section>
+            {% include "comment.html" %}
         </div>
     </div>
 
@@ -842,22 +731,7 @@
         </div>
         {% endif %}
 
-        {% if recommended_videos %}
-            {% for v in recommended_videos %}
-            <a href="/watch?v={{ v.video_id }}" class="yt-recommend-card">
-                <div class="yt-recommend-thumb-wrapper">
-                    <img src="/thumbnail?v={{ v.video_id }}" class="yt-recommend-thumb" loading="lazy" decoding="async" alt="" onerror="this.style.opacity='0.3'">
-                </div>
-                <div class="yt-recommend-details">
-                    <div class="yt-recommend-title">{{ v.title }}</div>
-                    <div class="yt-recommend-meta">
-                        <div>{{ v.author }}</div>
-                        <div>{{ v.view_count_text }}</div>
-                    </div>
-                </div>
-            </a>
-            {% endfor %}
-        {% endif %}
+        {% include "kanrenvideo.html" %}
     </div>
 </div>
 
@@ -880,6 +754,151 @@
     // ---------- Small helpers ----------
     function lsGet(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
     function lsSet(key, value) { try { localStorage.setItem(key, value); } catch (e) {} }
+
+    // ---------- Shared helpers (comments / related / playlist) ----------
+    function el(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined && text !== null) node.textContent = text;
+        return node;
+    }
+
+    // ---------- URL・時間表示・概要欄の描画 (コメントと概要欄で共通) ----------
+    const RICH_TEXT_RE = /(https?:\/\/[^\s<>"'、。」』】）)]+)|((?<![\d:])(?:\d{1,2}:)?[0-5]?\d:[0-5]\d(?![\d:]))/g;
+    const DESC_ALLOWED_TAGS = new Set(['A', 'BR', 'P', 'SPAN', 'B', 'I', 'STRONG', 'EM', 'U', 'S', 'SMALL', 'UL', 'OL', 'LI', 'DIV']);
+    let embedStartSeconds = 0;
+
+    // URL を「ホスト名 + 短いパス」で表示する (全文は title で見られる)
+    function shortUrlLabel(url) {
+        let label = url;
+        try {
+            const u = new URL(url);
+            label = u.hostname.replace(/^www\./, '') + decodeURIComponent(u.pathname + u.search).replace(/\/$/, '');
+        } catch (e) { /* 解釈できなければ元のURLのまま */ }
+        return label.length > 48 ? label.slice(0, 47) + '…' : label;
+    }
+
+    function makeLink(url, label) {
+        const a = document.createElement('a');
+        a.href = url;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer nofollow';
+        a.className = 'yt-rich-link';
+        a.title = url;
+        a.textContent = label || shortUrlLabel(url);
+        return a;
+    }
+
+    function timeToSeconds(str) {
+        return String(str).split(':').reduce((acc, part) => acc * 60 + Number(part), 0);
+    }
+
+    // 1行ぶんのテキストを、URL のリンクと時間のボタンに変換して parent に追加する
+    function appendInline(parent, line) {
+        const re = new RegExp(RICH_TEXT_RE.source, 'g');
+        let last = 0;
+        let m;
+        while ((m = re.exec(line)) !== null) {
+            if (m.index > last) parent.appendChild(document.createTextNode(line.slice(last, m.index)));
+            if (m[1]) {
+                const raw = m[1];
+                const url = raw.replace(/[.,;:!?。、]+$/, ''); // 文末の句読点はリンクに含めない
+                parent.appendChild(makeLink(url));
+                if (url.length < raw.length) parent.appendChild(document.createTextNode(raw.slice(url.length)));
+            } else {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'yt-timestamp';
+                btn.dataset.seconds = String(timeToSeconds(m[2]));
+                btn.title = 'この時間にジャンプ';
+                btn.textContent = m[2];
+                parent.appendChild(btn);
+            }
+            last = m.index + m[0].length;
+        }
+        if (last < line.length) parent.appendChild(document.createTextNode(line.slice(last)));
+    }
+
+    function appendRichText(parent, text) {
+        String(text || '').split('\n').forEach((line, i) => {
+            if (i > 0) parent.appendChild(document.createElement('br'));
+            appendInline(parent, line);
+        });
+    }
+
+    // 概要欄 (外部由来のHTML): 許可したタグと http(s) のリンクだけを残して描画する
+    function copyCleanNodes(src, dst) {
+        src.childNodes.forEach((node) => {
+            if (node.nodeType === Node.TEXT_NODE) { appendRichText(dst, node.textContent); return; }
+            if (node.nodeType !== Node.ELEMENT_NODE) return;
+            const tag = node.tagName;
+            if (['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'TEMPLATE', 'IMG'].includes(tag)) return;
+            if (tag === 'BR') { dst.appendChild(document.createElement('br')); return; }
+            if (tag === 'A') {
+                const href = node.getAttribute('href') || '';
+                const text = (node.textContent || '').trim();
+                if (/^https?:\/\//i.test(href)) {
+                    const isUrlText = /^https?:\/\//i.test(text) || text === '';
+                    dst.appendChild(makeLink(href, isUrlText ? null : text));
+                } else {
+                    copyCleanNodes(node, dst);
+                }
+                return;
+            }
+            if (DESC_ALLOWED_TAGS.has(tag)) {
+                const out = document.createElement(tag.toLowerCase());
+                copyCleanNodes(node, out);
+                dst.appendChild(out);
+                return;
+            }
+            copyCleanNodes(node, dst);
+        });
+    }
+
+    function renderDescription(target, html) {
+        target.replaceChildren();
+        const raw = String(html || '');
+        let doc = null;
+        try { doc = new DOMParser().parseFromString(raw, 'text/html'); } catch (e) { doc = null; }
+        if (!doc) { appendRichText(target, raw); return; }
+        copyCleanNodes(doc.body, target);
+    }
+
+    function embedStartParam() {
+        return embedStartSeconds > 0 ? '&start=' + Math.floor(embedStartSeconds) : '';
+    }
+
+    // 時間ボタンを押したら、その時間に移動する (ストリームは currentTime、埋め込みは start 付きで開き直す)
+    function seekToTime(sec) {
+        if (!isFinite(sec) || sec < 0) return;
+        if (vxIsStreamMode()) {
+            if (video.readyState >= 1) { try { video.currentTime = sec; } catch (e) {} }
+            else playback.resumeAt = sec;
+            setAudioTime(sec);
+            safePlay(video);
+        } else {
+            embedStartSeconds = sec;
+            const mode = lsGet('pref_embed_mode') === 'edu' ? 'edu' : 'nocookie';
+            selectSourceMode(mode, { persist: false, silent: true });
+        }
+        showAlert(`${fmtTime(sec)} にジャンプしました`, 1500);
+        const wrapper = document.getElementById('player-wrapper');
+        if (wrapper && wrapper.scrollIntoView) wrapper.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+
+    document.addEventListener('click', (e) => {
+        const btn = e.target.closest ? e.target.closest('.yt-timestamp') : null;
+        if (!btn) return;
+        e.preventDefault();
+        seekToTime(Number(btn.dataset.seconds));
+    });
+
+    function safeImageUrl(u) {
+        if (typeof u !== 'string') return '';
+        if (/^\/(?!\/)/.test(u)) return u; // 仙人tube側のパス (/icon/..., /thumbnail?...)
+        return /^(https?:)?\/\//.test(u) ? u : '';
+    }
+
     function safePlay(media) {
         try {
             const p = media.play();
@@ -915,13 +934,6 @@
     function toggleQualityDropdown(e) {
         e.stopPropagation();
         document.getElementById('qualitySelect').classList.toggle('open');
-        closeDropdown('apiInfoSelect');
-    }
-
-    function toggleApiInfoDropdown(e) {
-        e.stopPropagation();
-        document.getElementById('apiInfoSelect').classList.toggle('open');
-        closeDropdown('qualitySelect');
     }
 
     function openQualityDropdownFromCp() {
@@ -942,8 +954,8 @@
     }
 
     function nocookieEmbedUrl() {
-        if (NOCOOKIE_BASE) return NOCOOKIE_BASE.replace(/\/+$/, '') + '?autoplay=1';
-        return 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(videoId) + '?autoplay=1';
+        if (NOCOOKIE_BASE) return NOCOOKIE_BASE.replace(/\/+$/, '') + '?autoplay=1' + embedStartParam();
+        return 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(videoId) + '?autoplay=1' + embedStartParam();
     }
 
     function setExternalSource(mode, opts) {
@@ -975,7 +987,7 @@
             embedUrl = nocookieEmbedUrl();
             if (!silent) showAlert('YouTube NoCookie で再生中...', 1500);
         } else {
-            embedUrl = 'https://www.youtube.com/embed/' + encodeURIComponent(videoId) + '?autoplay=1';
+            embedUrl = 'https://www.youtube.com/embed/' + encodeURIComponent(videoId) + '?autoplay=1' + embedStartParam();
             if (!silent) showAlert('YouTube Education で再生中...', 1500);
         }
         const iframe = document.createElement('iframe');
@@ -1032,8 +1044,47 @@
     function applyStreamApiChange(apiId) { applyApiChange('stream_api', apiId, 'ストリームAPI'); }
     function applyInfoApiChange(apiId) { applyApiChange('info_api', apiId, '情報取得API'); }
 
-    function openModal() { document.getElementById('dl-modal').style.display = 'flex'; }
+    function openModal() {
+        document.getElementById('dl-modal').style.display = 'flex';
+        loadDownloadOptions();
+    }
     function closeModal() { document.getElementById('dl-modal').style.display = 'none'; }
+
+    // 保存できる形式: 映像と音声が一緒になったもの (HLS と分割ストリームは除く)
+    async function loadDownloadOptions() {
+        const list = document.getElementById('dl-list');
+        list.replaceChildren(el('div', 'yt-dl-state', '保存できる形式を取得しています...'));
+        let options = [];
+        try {
+            const data = await fetchJson(`/api/streams/${encodeURIComponent(videoId)}?proxy=1`, STREAM_REFRESH_TIMEOUT_MS);
+            options = orderCandidates(data.streamUrls, data.videoUrls)
+                .filter((c) => c && c.url && !c.hls && !c.audioUrl && !c.videoOnly);
+        } catch (e) {
+            console.warn('[download] options failed', e);
+            list.replaceChildren(el('div', 'yt-dl-state', '形式を取得できませんでした。'));
+            const retry = el('button', 'yt-pill-button yt-dl-btn', '再試行');
+            retry.type = 'button';
+            retry.addEventListener('click', loadDownloadOptions);
+            list.appendChild(retry);
+            return;
+        }
+        if (!options.length) {
+            list.replaceChildren(el('div', 'yt-dl-state', 'この動画は保存できる形式がありません（ライブ配信などの可能性があります）。'));
+            return;
+        }
+        const base = (document.title.replace(/ - YouTube$/, '') || videoId).replace(/[\\/:*?"<>|]/g, '_').slice(0, 80);
+        list.replaceChildren(...options.map((c) => {
+            const row = el('div', 'yt-dl-item');
+            const label = el('div');
+            label.append(el('strong', '', c.resolution || '不明'), el('span', 'yt-dl-format', `(${c.format || 'mp4'})`));
+            const ext = /^[a-z0-9]{2,5}$/i.test(c.format || '') ? c.format : 'mp4';
+            const link = el('a', 'yt-pill-button yt-dl-btn', 'ダウンロード');
+            link.href = c.url;
+            link.setAttribute('download', `${base}-${c.resolution || 'video'}.${ext}`);
+            row.append(label, link);
+            return row;
+        }));
+    }
 
     function closePlaylist() {
         const panel = document.getElementById('playlist-panel');
@@ -1073,13 +1124,6 @@
     }
 
     // ---------- Subscribe and history ----------
-    function readSubscriptions() {
-        try {
-            const v = JSON.parse(lsGet('subscribed_channels') || '[]');
-            return Array.isArray(v) ? v : [];
-        } catch (e) { return []; }
-    }
-
     function updateSubscribeState(isSubscribed) {
         const btn = document.getElementById('subscribe-btn');
         if (!btn) return;
@@ -1088,13 +1132,20 @@
         btn.setAttribute('aria-pressed', String(isSubscribed));
     }
 
-    function toggleSubscribe(ucid) {
-        if (!ucid) return;
-        const subs = readSubscriptions();
-        const was = subs.includes(ucid);
-        const next = was ? subs.filter((id) => id !== ucid) : subs.concat([ucid]);
-        lsSet('subscribed_channels', JSON.stringify(next));
-        updateSubscribeState(!was);
+    // 登録ボタンに入っているチャンネル情報 (動画情報が届いてから data-* に入る)
+    function currentChannelMeta() {
+        const btn = document.getElementById('subscribe-btn');
+        return { ucid: btn.dataset.ucid || '', name: btn.dataset.name || '', icon: btn.dataset.icon || '' };
+    }
+
+    function toggleSubscribe(meta) {
+        if (!meta || !meta.ucid) {
+            showAlert('チャンネル情報を読み込み中です。少し待ってからもう一度押してください', 2500, true);
+            return;
+        }
+        const nowSubscribed = SenninSubs.toggle(meta);
+        updateSubscribeState(nowSubscribed);
+        showAlert(nowSubscribed ? `${meta.name || 'チャンネル'} を登録しました` : '登録を解除しました', 2000);
     }
 
     function saveWatchHistory() {
@@ -1117,121 +1168,6 @@
             added_at: new Date().toLocaleString('ja-JP')
         });
         lsSet('yt_watch_history', JSON.stringify(history));
-    }
-
-    // ---------- Comments (JSON endpoint, plain-text rendering only) ----------
-    const commentList = document.getElementById('comment-list');
-
-    function el(tag, className, text) {
-        const node = document.createElement(tag);
-        if (className) node.className = className;
-        if (text !== undefined && text !== null) node.textContent = text;
-        return node;
-    }
-
-    function safeImageUrl(u) {
-        if (typeof u !== 'string') return '';
-        if (/^\/(?!\/)/.test(u)) return u; // 仙人tube側のパス (/icon/..., /thumbnail?...)
-        return /^(https?:)?\/\//.test(u) ? u : '';
-    }
-
-    function hasCommentItems() { return !!commentList.querySelector('.yt-comment-item:not(.yt-comment-skeleton)'); }
-
-    function buildCommentNode(c) {
-        const item = el('article', 'yt-comment-item');
-        const author = typeof c.author === 'string' ? c.author : '';
-        const iconUrl = safeImageUrl(c.authorIcon);
-        if (iconUrl) {
-            const img = el('img', 'yt-comment-avatar');
-            img.src = iconUrl;
-            img.alt = '';
-            img.loading = 'lazy';
-            img.decoding = 'async';
-            img.addEventListener('error', () => { img.style.display = 'none'; });
-            item.appendChild(img);
-        } else {
-            const fallback = el('span', 'yt-comment-avatar yt-comment-avatar-fallback', author.trim().charAt(0) || '?');
-            fallback.setAttribute('aria-hidden', 'true');
-            item.appendChild(fallback);
-        }
-
-        const body = el('div', 'yt-comment-body');
-        const meta = el('div', 'yt-comment-meta');
-        meta.appendChild(el('span', 'yt-comment-author', author || '匿名'));
-        meta.appendChild(el('span', 'yt-comment-time', c.publishedText || ''));
-        body.appendChild(meta);
-        body.appendChild(el('div', 'yt-comment-text', String(c.content || '').trim()));
-
-        const likes = Number(c.likeCount) || 0;
-        const replies = Number(c.replyCount) || 0;
-        if (likes > 0 || replies > 0) {
-            const foot = el('div', 'yt-comment-foot');
-            if (likes > 0) {
-                const s = el('span');
-                const icon = el('i');
-                icon.className = 'far fa-thumbs-up';
-                s.appendChild(icon);
-                s.append(' ' + likes.toLocaleString('ja-JP'));
-                foot.appendChild(s);
-            }
-            if (replies > 0) foot.appendChild(el('span', '', `返信 ${replies.toLocaleString('ja-JP')}件`));
-            body.appendChild(foot);
-        }
-        item.appendChild(body);
-        return item;
-    }
-
-    function renderCommentSkeleton() {
-        const nodes = [];
-        for (let i = 0; i < 3; i++) {
-            const item = el('div', 'yt-comment-item yt-comment-skeleton');
-            item.appendChild(el('div', 'skeleton-box yt-comment-skel-avatar'));
-            const body = el('div', 'yt-comment-body');
-            body.appendChild(el('div', 'skeleton-box skeleton-text', ''));
-            body.firstChild.style.width = '120px';
-            const line = el('div', 'skeleton-box skeleton-text', '');
-            line.style.width = '80%';
-            body.appendChild(line);
-            item.appendChild(body);
-            nodes.push(item);
-        }
-        commentList.replaceChildren(...nodes);
-    }
-
-    function renderCommentMessage(text, withRetry) {
-        const box = el('div', 'yt-comment-state');
-        box.appendChild(el('p', '', text));
-        if (withRetry) {
-            const btn = el('button', 'yt-pill-button', '再試行');
-            btn.type = 'button';
-            btn.addEventListener('click', loadComments);
-            box.appendChild(btn);
-        }
-        commentList.replaceChildren(box);
-    }
-
-    function renderComments(list) {
-        if (!list.length) {
-            renderCommentMessage('コメントはありません（または無効です）', false);
-            return;
-        }
-        commentList.replaceChildren(...list.map(buildCommentNode));
-    }
-
-    async function loadComments() {
-        commentList.setAttribute('aria-busy', 'true');
-        if (!hasCommentItems()) renderCommentSkeleton();
-        try {
-            const data = await fetchJson(`/api/comments/${encodeURIComponent(videoId)}?sort=top`, COMMENTS_TIMEOUT_MS);
-            const list = data && Array.isArray(data.comments) ? data.comments.filter((c) => c && typeof c === 'object') : [];
-            renderComments(list);
-        } catch (err) {
-            console.warn('[comments] load failed', err);
-            // Keep server-rendered comments if we already have them.
-            if (!hasCommentItems()) renderCommentMessage('コメントを読み込めませんでした', true);
-        } finally {
-            commentList.setAttribute('aria-busy', 'false');
-        }
     }
 
     // ---------- Status toast ----------
@@ -1304,7 +1240,6 @@
     // ---------- Global close behaviour (one listener) ----------
     document.addEventListener('click', (e) => {
         if (!e.target.closest('#qualitySelect')) closeDropdown('qualitySelect');
-        if (!e.target.closest('#apiInfoSelect')) closeDropdown('apiInfoSelect');
         const panel = document.getElementById('controlPanel');
         const trigger = document.querySelector('.yt-control-trigger');
         if (panel.classList.contains('open') && !panel.contains(e.target) && !trigger.contains(e.target)) {
@@ -1317,7 +1252,6 @@
         closeModal();
         toggleControlPanel(false);
         closeDropdown('qualitySelect');
-        closeDropdown('apiInfoSelect');
     });
 
     document.getElementById('dl-modal').addEventListener('click', (e) => {
@@ -1325,37 +1259,8 @@
     });
 
     document.getElementById('subscribe-btn').addEventListener('click', () => {
-        toggleSubscribe(document.getElementById('subscribe-btn').dataset.ucid);
+        toggleSubscribe(currentChannelMeta());
     });
-
-    // ---------- Info/stream API labels ----------
-    function updateApiDisplay() {
-        const infoApiMap = {
-            'invidious': { name: 'Invidious', timeout: '4.0s' },
-            'sia': { name: 'Sia Tube', timeout: '3.0s' },
-            'sennin': { name: 'Sennin', timeout: '4.0s' }
-        };
-        const streamApiMap = {
-            'sia': { name: 'Sia Tube', timeout: '2.5s' },
-            'piped': { name: 'Piped', timeout: '2.5s' },
-            'rapidapi': { name: 'RapidAPI', timeout: '2.5s' },
-            'zernio': { name: 'Zernio', timeout: '3.0s' },
-            'invidious': { name: 'Invidious', timeout: '4.0s' },
-            'sennin': { name: 'Sennin', timeout: '3.5s' }
-        };
-        const infoApi = infoApiUsed || 'invidious';
-        const streamApi = streamApiUsed || 'sia';
-        const infoData = infoApiMap[infoApi] || { name: infoApi.toUpperCase(), timeout: '?' };
-        const streamData = streamApiMap[streamApi] || { name: streamApi.toUpperCase(), timeout: '?' };
-
-        document.getElementById('infoApiDisplay').textContent = `${infoApi} - ${infoData.name}`;
-        document.getElementById('infoApiStatusDisplay').textContent = `タイムアウト: ${infoData.timeout}`;
-        document.getElementById('current-info-api-name').textContent = infoApi.toUpperCase();
-        document.getElementById('streamApiDisplay').textContent = `${streamApi} - ${streamData.name}`;
-        document.getElementById('streamApiStatusDisplay').textContent = `タイムアウト: ${streamData.timeout}`;
-        document.getElementById('current-stream-api-name').textContent = streamApi.toUpperCase();
-        document.getElementById('apiInfoLabel').textContent = `API: ${infoApi.substring(0, 3).toUpperCase()} / ${streamApi.substring(0, 3).toUpperCase()}`;
-    }
 
     // ---------- Video info fallback ----------
     // サーバー描画で動画情報が取れなかった場合だけ、画面側から /api/video を取り直す。
@@ -1414,56 +1319,20 @@
         if (viewsEl && info.viewCount) viewsEl.textContent = `${Number(info.viewCount).toLocaleString('ja-JP')} 回視聴`;
 
         const body = document.getElementById('description-body');
-        if (body && info.description) body.innerHTML = info.description;
+        if (body && info.description) renderDescription(body, info.description);
+
+        const subBtn = document.getElementById('subscribe-btn');
+        if (subBtn && info.authorId) {
+            subBtn.dataset.ucid = info.authorId;
+            subBtn.dataset.name = info.author || '';
+            subBtn.dataset.icon = info.authorIcon || '';
+            updateSubscribeState(SenninSubs.has(info.authorId));
+        }
+        const apiBadge = document.getElementById('current-info-api-name');
+        if (apiBadge) apiBadge.textContent = String(info.api_used || 'choco').toUpperCase();
 
         renderRecommended(info.recommended);
         saveWatchHistory(); // 同じ動画は重複せず、タイトルを更新する
-    }
-
-    // 関連動画は動画情報が届いた時点で描画する (サーバー描画を待たない)
-    function clearRecommendSkeleton() {
-        document.querySelectorAll('#recommend-column .yt-recommend-skeleton-card').forEach((n) => n.remove());
-    }
-
-    function renderRecommended(items) {
-        const col = document.getElementById('recommend-column');
-        if (!col) return;
-        clearRecommendSkeleton();
-        if (!Array.isArray(items) || !items.length) return;
-        if (col.querySelector('.yt-recommend-card')) return;
-        const frag = document.createDocumentFragment();
-        items.forEach((v) => {
-            if (!v || !v.videoId) return;
-            const a = document.createElement('a');
-            a.className = 'yt-recommend-card';
-            a.href = '/watch?v=' + encodeURIComponent(v.videoId);
-            const wrap = document.createElement('div');
-            wrap.className = 'yt-recommend-thumb-wrapper';
-            const img = document.createElement('img');
-            img.className = 'yt-recommend-thumb';
-            img.loading = 'lazy';
-            img.decoding = 'async';
-            img.alt = '';
-            img.src = v.thumbnail || ('/thumbnail?v=' + encodeURIComponent(v.videoId));
-            img.onerror = () => { img.style.opacity = '0.3'; };
-            wrap.appendChild(img);
-            const details = document.createElement('div');
-            details.className = 'yt-recommend-details';
-            const title = document.createElement('div');
-            title.className = 'yt-recommend-title';
-            title.textContent = v.title || '';
-            const meta = document.createElement('div');
-            meta.className = 'yt-recommend-meta';
-            const author = document.createElement('div');
-            author.textContent = v.author || '';
-            const views = document.createElement('div');
-            views.textContent = v.view_count_text || '';
-            meta.append(author, views);
-            details.append(title, meta);
-            a.append(wrap, details);
-            frag.appendChild(a);
-        });
-        col.appendChild(frag);
     }
 
     // ストリームはサーバー描画を待たず、取得でき次第候補に入れる
@@ -1526,7 +1395,7 @@
         }
     }
 
-    // 最後まで再生したら「次の動画」を5秒で再生する (キャンセル可)
+    // 最後まで再生したら「次の動画」を5秒で再生する (キャンセル / 今すぐ再生 / ×で止められる)
     const NEXT_UP_SECONDS = 5;
     let nextUpTimer = null;
 
@@ -1540,36 +1409,51 @@
         if (!playlistState || playlistState.index < 0) return;
         const next = playlistState.videos[playlistState.index + 1];
         const box = document.getElementById('next-up');
-        const title = document.getElementById('next-up-title');
-        const name = document.getElementById('next-up-name');
         const count = document.getElementById('next-up-count');
+        const img = document.getElementById('next-up-img');
         const playBtn = document.getElementById('next-up-play');
+        const cancelBtn = document.getElementById('next-up-cancel');
+        const dur = document.getElementById('next-up-dur');
+        clearInterval(nextUpTimer);
+
         if (!next) {
-            title.textContent = 'プレイリストの最後まで再生しました';
-            name.textContent = '';
+            // 最後の動画: 次はないので、終わったことだけ伝える
             count.textContent = '';
+            img.removeAttribute('src');
+            dur.textContent = '';
+            document.getElementById('next-up-name').textContent = '再生リストの最後まで再生しました';
+            document.getElementById('next-up-author').textContent = '';
             playBtn.hidden = true;
+            cancelBtn.textContent = '閉じる';
             box.hidden = false;
             return;
         }
-        title.textContent = '次の動画を再生しますか？';
-        name.textContent = next.title || '';
+
+        img.src = '/thumbnail?v=' + encodeURIComponent(next.videoId);
+        const seconds = Number(next.lengthSeconds) || 0;
+        dur.textContent = seconds > 0 ? fmtTime(seconds) : '';
+        document.getElementById('next-up-name').textContent = next.title || '';
+        document.getElementById('next-up-author').textContent = next.author || '';
         playBtn.hidden = false;
+        cancelBtn.textContent = 'キャンセル';
         box.hidden = false;
+
+        const go = () => {
+            location.href = '/watch?v=' + encodeURIComponent(next.videoId) + '&list=' + encodeURIComponent(PLAYLIST_ID);
+        };
         let left = NEXT_UP_SECONDS;
-        const go = () => { location.href = '/watch?v=' + encodeURIComponent(next.videoId) + '&list=' + encodeURIComponent(PLAYLIST_ID); };
-        count.textContent = `${left} 秒後に再生します`;
-        clearInterval(nextUpTimer);
+        count.textContent = String(left);
         nextUpTimer = setInterval(() => {
             left -= 1;
             if (left <= 0) { clearInterval(nextUpTimer); go(); return; }
-            count.textContent = `${left} 秒後に再生します`;
+            count.textContent = String(left);
         }, 1000);
         playBtn.onclick = go;
     }
 
     video.addEventListener('ended', () => { if (playlistState) showNextUp(); });
     document.getElementById('next-up-cancel').addEventListener('click', hideNextUp);
+    document.getElementById('next-up-x').addEventListener('click', hideNextUp);
 
     // ---------- Init ----------
     video.removeAttribute('controls');
@@ -1605,13 +1489,12 @@
         const preferredEmbedMode = lsGet('pref_embed_mode') || 'nocookie';
         selectSourceMode(preferredEmbedMode, { silent: true, persist: false });
 
-        updateApiDisplay();
         saveWatchHistory();
     });
 
     function checkSubscribeStatus(ucid) {
         if (!ucid) return;
-        updateSubscribeState(readSubscriptions().includes(ucid));
+        updateSubscribeState(SenninSubs.has(ucid));
     }
 
     window.addEventListener('beforeunload', () => {

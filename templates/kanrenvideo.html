@@ -1,0 +1,92 @@
+{# 関連動画: 表示 (マークアップ・CSS・JS) #}
+<style>
+    .yt-kanren-list { display: flex; flex-direction: column; gap: 10px; }
+    .yt-recommend-card {
+        display: flex; gap: 10px;
+        text-decoration: none; color: inherit;
+        padding: 6px; border-radius: var(--radius-md);
+        transition: background-color 0.15s ease;
+    }
+    .yt-recommend-card:hover { background-color: var(--hover); }
+    .yt-recommend-thumb-wrapper {
+        position: relative; width: 168px; aspect-ratio: 16 / 9;
+        border-radius: 10px; overflow: hidden; flex-shrink: 0;
+        background-color: #000;
+    }
+    .yt-recommend-thumb { width: 100%; height: 100%; object-fit: cover; transition: transform 0.25s ease; }
+    .yt-recommend-card:hover .yt-recommend-thumb { transform: scale(1.04); }
+    .yt-recommend-details { display: flex; flex-direction: column; gap: 4px; min-width: 0; text-align: left; }
+    .yt-recommend-title {
+        font-size: 0.875rem; font-weight: 600; line-height: 1.3;
+        color: var(--text);
+        display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .yt-recommend-meta { font-size: 0.75rem; color: var(--text-secondary); line-height: 1.35; }
+</style>
+
+<div class="yt-kanren-list" id="kanren-list">
+        {% if recommended_videos %}
+                    {% for v in recommended_videos %}
+            <a href="/watch?v={{ v.video_id }}" class="yt-recommend-card">
+                <div class="yt-recommend-thumb-wrapper">
+                    <img src="/thumbnail?v={{ v.video_id }}" class="yt-recommend-thumb" loading="lazy" decoding="async" alt="" onerror="this.style.opacity='0.3'">
+                </div>
+                <div class="yt-recommend-details">
+                    <div class="yt-recommend-title">{{ v.title }}</div>
+                    <div class="yt-recommend-meta">
+                        <div>{{ v.author }}</div>
+                        <div>{{ v.view_count_text }}</div>
+                    </div>
+                </div>
+            </a>
+            {% endfor %}
+        {% endif %}
+</div>
+
+<script>
+    // 関連動画は動画情報が届いた時点で描画する (サーバー描画を待たない)
+    function clearRecommendSkeleton() {
+        document.querySelectorAll('#kanren-list .yt-recommend-skeleton-card').forEach((n) => n.remove());
+    }
+
+    function renderRecommended(items) {
+        const col = document.getElementById('kanren-list');
+        if (!col) return;
+        clearRecommendSkeleton();
+        if (!Array.isArray(items) || !items.length) return;
+        if (col.querySelector('.yt-recommend-card')) return;
+        const frag = document.createDocumentFragment();
+        items.forEach((v) => {
+            if (!v || !v.videoId) return;
+            const a = document.createElement('a');
+            a.className = 'yt-recommend-card';
+            a.href = '/watch?v=' + encodeURIComponent(v.videoId);
+            const wrap = document.createElement('div');
+            wrap.className = 'yt-recommend-thumb-wrapper';
+            const img = document.createElement('img');
+            img.className = 'yt-recommend-thumb';
+            img.loading = 'lazy';
+            img.decoding = 'async';
+            img.alt = '';
+            img.src = v.thumbnail || ('/thumbnail?v=' + encodeURIComponent(v.videoId));
+            img.onerror = () => { img.style.opacity = '0.3'; };
+            wrap.appendChild(img);
+            const details = document.createElement('div');
+            details.className = 'yt-recommend-details';
+            const title = document.createElement('div');
+            title.className = 'yt-recommend-title';
+            title.textContent = v.title || '';
+            const meta = document.createElement('div');
+            meta.className = 'yt-recommend-meta';
+            const author = document.createElement('div');
+            author.textContent = v.author || '';
+            const views = document.createElement('div');
+            views.textContent = v.view_count_text || '';
+            meta.append(author, views);
+            details.append(title, meta);
+            a.append(wrap, details);
+            frag.appendChild(a);
+        });
+        col.appendChild(frag);
+    }
+</script>

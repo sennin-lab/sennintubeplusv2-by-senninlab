@@ -663,6 +663,43 @@
             } catch (e) {}
         })();
     </script>
+    <script>
+    // チャンネル登録の保存 (全ページ共通)。形式: [{ucid, name, icon}]。
+    // 旧形式 (ID の文字列) も読めるようにしてある。subscriptions ページもこの形式を読む。
+    (function () {
+        const KEY = 'subscribed_channels';
+        function read() {
+            try { const v = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(v) ? v : []; }
+            catch (e) { return []; }
+        }
+        function normalize(item) {
+            if (typeof item === 'string') return { ucid: item, name: item, icon: '' };
+            if (item && typeof item === 'object') {
+                return { ucid: String(item.ucid || item.id || ''), name: item.name || item.title || '', icon: item.icon || item.avatar || '' };
+            }
+            return null;
+        }
+        function save(list) {
+            try { localStorage.setItem(KEY, JSON.stringify(list)); } catch (e) {}
+        }
+        window.SenninSubs = {
+            list() { return read().map(normalize).filter((x) => x && x.ucid); },
+            has(ucid) { return !!ucid && this.list().some((x) => x.ucid === ucid); },
+            add(meta) {
+                const list = this.list().filter((x) => x.ucid !== meta.ucid);
+                list.push({ ucid: meta.ucid, name: meta.name || meta.ucid, icon: meta.icon || '' });
+                save(list);
+            },
+            remove(ucid) { save(this.list().filter((x) => x.ucid !== ucid)); },
+            // 登録後の状態 (true = 登録済み) を返す
+            toggle(meta) {
+                if (this.has(meta.ucid)) { this.remove(meta.ucid); return false; }
+                this.add(meta);
+                return true;
+            },
+        };
+    })();
+    </script>
 </head>
 <body>
 

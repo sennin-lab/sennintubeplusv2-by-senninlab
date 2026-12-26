@@ -298,8 +298,9 @@
     </div>
 </div>
 
+{% include "infinite_loader.html" %}
 <div id="recommend-sentinel" aria-hidden="true" style="height:1px;"></div>
-<div id="recommend-status" class="recommend-status" aria-live="polite" style="text-align:center;padding:18px 0;color:var(--text-secondary,#888);font-size:0.85rem;"></div>
+<div id="recommend-status" class="recommend-status" aria-live="polite" style="text-align:center;padding:12px 0;color:var(--text-secondary,#888);font-size:0.85rem;"></div>
 <script>
 (function () {
     const grid = document.getElementById("video-grid");
@@ -341,10 +342,22 @@
         return card;
     }
 
+    function showRetry() {
+        statusEl.replaceChildren();
+        const retry = document.createElement("button");
+        retry.type = "button";
+        retry.textContent = "再読み込み";
+        retry.style.cssText = "padding:6px 14px;border-radius:999px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer;";
+        retry.onclick = () => { statusEl.replaceChildren(); loadNextPage(); };
+        statusEl.appendChild(retry);
+    }
+
     async function loadNextPage() {
         if (loading || finished) return;
         loading = true;
-        statusEl.textContent = "読み込み中...";
+        statusEl.replaceChildren();
+        InfiniteLoader.show();
+        InfiniteLoader.addSkeletons(grid, 4);
         try {
             const res = await fetch(`/api/recommended?page=${nextPage}`, { cache: "no-store" });
             if (!res.ok) throw new Error("HTTP " + res.status);
@@ -352,7 +365,8 @@
             const fresh = (data.items || []).filter((v) => v.videoId && !seen.has(v.videoId));
             fresh.forEach((v) => seen.add(v.videoId));
 
-            if (nextPage === 1) grid.innerHTML = "";
+            InfiniteLoader.removeSkeletons();
+            if (nextPage === 1) grid.replaceChildren();
             const base = grid.children.length;
             fresh.forEach((v, i) => grid.appendChild(makeCard(v, base + i)));
 
@@ -361,23 +375,17 @@
             if (!grid.children.length) {
                 statusEl.textContent = "表示できるおすすめがありません";
                 finished = true;
-            } else {
-                statusEl.textContent = finished ? "" : "";
             }
         } catch (err) {
             console.error("Failed to load recommended videos:", err);
-            if (nextPage === 1) grid.innerHTML = "";
-            statusEl.innerHTML = "";
-            const retry = document.createElement("button");
-            retry.type = "button";
-            retry.textContent = "再読み込み";
-            retry.style.cssText = "padding:6px 14px;border-radius:999px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer;";
-            retry.onclick = () => { statusEl.textContent = ""; loadNextPage(); };
-            statusEl.appendChild(retry);
+            InfiniteLoader.removeSkeletons();
+            if (nextPage === 1) grid.replaceChildren();
+            showRetry();
         } finally {
+            InfiniteLoader.hide();
             loading = false;
-            // 画面下の番兵が見えたままなら続けて読む (初回表示でスクロール不要の場合にも対応)
-            if (!finished && sentinel.getBoundingClientRect().top < window.innerHeight + 600) {
+            // 番兵がまだ画面の近くにあれば続けて読む
+            if (!finished && !statusEl.hasChildNodes() && sentinel.getBoundingClientRect().top < window.innerHeight + 600) {
                 loadNextPage();
             }
         }
@@ -388,8 +396,8 @@
             if (entries.some((e) => e.isIntersecting)) loadNextPage();
         }, { rootMargin: "600px 0px" }).observe(sentinel);
     }
-    document.addEventListener("DOMContentLoaded", loadNextPage);
-    if (document.readyState !== "loading") loadNextPage();
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", loadNextPage);
+    else loadNextPage();
 })();
 </script>
 {% endblock %}

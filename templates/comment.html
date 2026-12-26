@@ -1,0 +1,182 @@
+{# コメント欄: 表示 (マークアップ・CSS・JS) #}
+<style>
+    /* ---- Comments ---- */
+    .yt-comments-container { margin-top: var(--space-2); text-align: left; }
+    .yt-comments-header {
+        display: flex; align-items: baseline; justify-content: space-between;
+        font-weight: 700; font-size: 1.05rem; margin-bottom: var(--space-4);
+    }
+    #comment-list { display: flex; flex-direction: column; gap: var(--space-3); }
+    .yt-comment-item {
+        display: flex; gap: 12px;
+        padding: 12px 14px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--surface-raised);
+    }
+    .yt-comment-avatar {
+        width: 36px; height: 36px; border-radius: 50%;
+        flex-shrink: 0; object-fit: cover;
+        background: var(--chip);
+    }
+    .yt-comment-avatar-fallback {
+        display: inline-flex; align-items: center; justify-content: center;
+        font-size: 0.9rem; font-weight: 600; color: var(--text-secondary);
+    }
+    .yt-comment-body { min-width: 0; flex: 1; }
+    .yt-comment-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 0.8rem; }
+    .yt-comment-author { font-weight: 600; color: var(--text); }
+    .yt-comment-time { color: var(--text-secondary); font-size: 0.75rem; }
+    .yt-comment-text {
+        margin-top: 6px;
+        font-size: 0.9rem; line-height: 1.55;
+        color: var(--text);
+        white-space: pre-line;
+        word-break: break-word;
+    }
+    .yt-comment-foot {
+        display: flex; gap: 14px; align-items: center;
+        margin-top: 8px; font-size: 0.78rem; color: var(--text-secondary);
+    }
+    .yt-comment-foot span { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+    .yt-comment-skeleton .skeleton-box { display: block; }
+    .yt-comment-skel-avatar { width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0; }
+    .yt-comment-state {
+        display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2);
+        padding: var(--space-4);
+        border: 1px dashed var(--border); border-radius: var(--radius-md);
+        color: var(--text-secondary); font-size: 0.9rem;
+    }
+    .yt-comment-state p { margin: 0; }
+</style>
+
+            <section class="yt-comments-container" aria-labelledby="comments-title">
+                <div class="yt-comments-header"><span id="comments-title">コメント</span></div>
+                <div id="comment-list" data-server="{{ '1' if comments else '0' }}" aria-busy="false">
+                    {% for c in comments or [] %}
+                    <article class="yt-comment-item">
+                        {% if c.authorIcon %}
+                        <img class="yt-comment-avatar" src="{{ c.authorIcon }}" alt="" loading="lazy" decoding="async" onerror="this.style.display='none'">
+                        {% else %}
+                        <span class="yt-comment-avatar yt-comment-avatar-fallback" aria-hidden="true">{{ (c.author or '?')[:1] }}</span>
+                        {% endif %}
+                        <div class="yt-comment-body">
+                            <div class="yt-comment-meta"><span class="yt-comment-author">{{ c.author }}</span><span class="yt-comment-time">{{ c.publishedText }}</span></div>
+                            <div class="yt-comment-text">{{ (c.content or '')|trim }}</div>
+                            {% if c.likeCount or c.replyCount %}
+                            <div class="yt-comment-foot">
+                                {% if c.likeCount %}<span><i class="far fa-thumbs-up"></i> {{ "{:,}".format(c.likeCount|int) }}</span>{% endif %}
+                                {% if c.replyCount %}<span>返信 {{ "{:,}".format(c.replyCount|int) }}件</span>{% endif %}
+                            </div>
+                            {% endif %}
+                        </div>
+                    </article>
+                    {% endfor %}
+                </div>
+            </section>
+
+<script>
+    // ---------- コメント (JSON endpoint, plain-text rendering only) ----------
+    const commentList = document.getElementById('comment-list');
+
+    function hasCommentItems() { return !!commentList.querySelector('.yt-comment-item:not(.yt-comment-skeleton)'); }
+
+    function buildCommentNode(c) {
+        const item = el('article', 'yt-comment-item');
+        const author = typeof c.author === 'string' ? c.author : '';
+        const iconUrl = safeImageUrl(c.authorIcon);
+        if (iconUrl) {
+            const img = el('img', 'yt-comment-avatar');
+            img.src = iconUrl;
+            img.alt = '';
+            img.loading = 'lazy';
+            img.decoding = 'async';
+            img.addEventListener('error', () => { img.style.display = 'none'; });
+            item.appendChild(img);
+        } else {
+            const fallback = el('span', 'yt-comment-avatar yt-comment-avatar-fallback', author.trim().charAt(0) || '?');
+            fallback.setAttribute('aria-hidden', 'true');
+            item.appendChild(fallback);
+        }
+
+        const body = el('div', 'yt-comment-body');
+        const meta = el('div', 'yt-comment-meta');
+        meta.appendChild(el('span', 'yt-comment-author', author || '匿名'));
+        meta.appendChild(el('span', 'yt-comment-time', c.publishedText || ''));
+        body.appendChild(meta);
+        const commentText = el('div', 'yt-comment-text');
+        appendRichText(commentText, String(c.content || '').trim());
+        body.appendChild(commentText);
+
+        const likes = Number(c.likeCount) || 0;
+        const replies = Number(c.replyCount) || 0;
+        if (likes > 0 || replies > 0) {
+            const foot = el('div', 'yt-comment-foot');
+            if (likes > 0) {
+                const s = el('span');
+                const icon = el('i');
+                icon.className = 'far fa-thumbs-up';
+                s.appendChild(icon);
+                s.append(' ' + likes.toLocaleString('ja-JP'));
+                foot.appendChild(s);
+            }
+            if (replies > 0) foot.appendChild(el('span', '', `返信 ${replies.toLocaleString('ja-JP')}件`));
+            body.appendChild(foot);
+        }
+        item.appendChild(body);
+        return item;
+    }
+
+    function renderCommentSkeleton() {
+        const nodes = [];
+        for (let i = 0; i < 3; i++) {
+            const item = el('div', 'yt-comment-item yt-comment-skeleton');
+            item.appendChild(el('div', 'skeleton-box yt-comment-skel-avatar'));
+            const body = el('div', 'yt-comment-body');
+            body.appendChild(el('div', 'skeleton-box skeleton-text', ''));
+            body.firstChild.style.width = '120px';
+            const line = el('div', 'skeleton-box skeleton-text', '');
+            line.style.width = '80%';
+            body.appendChild(line);
+            item.appendChild(body);
+            nodes.push(item);
+        }
+        commentList.replaceChildren(...nodes);
+    }
+
+    function renderCommentMessage(text, withRetry) {
+        const box = el('div', 'yt-comment-state');
+        box.appendChild(el('p', '', text));
+        if (withRetry) {
+            const btn = el('button', 'yt-pill-button', '再試行');
+            btn.type = 'button';
+            btn.addEventListener('click', loadComments);
+            box.appendChild(btn);
+        }
+        commentList.replaceChildren(box);
+    }
+
+    function renderComments(list) {
+        if (!list.length) {
+            renderCommentMessage('コメントはありません（または無効です）', false);
+            return;
+        }
+        commentList.replaceChildren(...list.map(buildCommentNode));
+    }
+
+    async function loadComments() {
+        commentList.setAttribute('aria-busy', 'true');
+        if (!hasCommentItems()) renderCommentSkeleton();
+        try {
+            const data = await fetchJson(`/api/comments/${encodeURIComponent(videoId)}?sort=top`, COMMENTS_TIMEOUT_MS);
+            const list = data && Array.isArray(data.comments) ? data.comments.filter((c) => c && typeof c === 'object') : [];
+            renderComments(list);
+        } catch (err) {
+            console.warn('[comments] load failed', err);
+            // Keep server-rendered comments if we already have them.
+            if (!hasCommentItems()) renderCommentMessage('コメントを読み込めませんでした', true);
+        } finally {
+            commentList.setAttribute('aria-busy', 'false');
+        }
+    }
+</script>
