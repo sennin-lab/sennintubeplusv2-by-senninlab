@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+
+{% block title %}サイトHTML取得 - 仙人Tube{% endblock %}
+
+{% block extra_css %}
+<style>
+    .fetch-wrap { max-width: 1040px; margin: 0 auto; padding: 24px 16px 48px; }
+    .fetch-title { font-size: 1.3rem; font-weight: 700; margin: 0 0 6px; color: var(--text); }
+    .fetch-desc { font-size: 0.85rem; color: var(--text-secondary); margin: 0 0 18px; line-height: 1.6; }
+    .fetch-form { display: flex; gap: 8px; flex-wrap: wrap; }
+    .fetch-input {
+        flex: 1 1 360px; min-width: 0; padding: 10px 14px; border-radius: 999px;
+        border: 1px solid var(--border, rgba(127,127,127,.35)); background: var(--surface, transparent);
+        color: var(--text); font-size: 0.95rem; outline: none;
+    }
+    .fetch-input:focus { border-color: var(--accent, #3ea6ff); }
+    .fetch-btn {
+        padding: 10px 20px; border-radius: 999px; border: none; cursor: pointer;
+        background: var(--accent, #3ea6ff); color: #fff; font-weight: 600;
+    }
+    .fetch-meta { margin: 18px 0 10px; font-size: 0.8rem; color: var(--text-secondary); word-break: break-all; }
+    .fetch-warn { color: #d97706; }
+    .fetch-error { margin-top: 16px; padding: 12px 14px; border-radius: 10px; background: rgba(220,38,38,.12); color: #dc2626; }
+    .fetch-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+    .fetch-tab {
+        padding: 6px 14px; border-radius: 999px; border: 1px solid var(--border, rgba(127,127,127,.35));
+        background: transparent; color: var(--text); cursor: pointer; font-size: 0.85rem;
+    }
+    .fetch-tab.active { background: var(--accent-soft, rgba(62,166,255,.18)); border-color: var(--accent, #3ea6ff); }
+    .fetch-preview {
+        width: 100%; height: 70vh; min-height: 420px; border: 1px solid var(--border, rgba(127,127,127,.35));
+        border-radius: 12px; background: #fff;
+    }
+    .fetch-source {
+        width: 100%; height: 70vh; min-height: 420px; overflow: auto; margin: 0; padding: 12px;
+        border: 1px solid var(--border, rgba(127,127,127,.35)); border-radius: 12px;
+        background: var(--surface, rgba(127,127,127,.06)); color: var(--text);
+        font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-all;
+    }
+    .fetch-hidden { display: none !important; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="fetch-wrap">
+    <h1 class="fetch-title">サイトHTML取得</h1>
+    <p class="fetch-desc">
+        指定したサイトのHTMLを仙人Tube側で取得して表示します。プライベートネットワークや
+        ループバックアドレスへは接続しません。プレビューはスクリプトを実行しない安全な枠 (sandbox) で表示します。
+    </p>
+
+    <form class="fetch-form" id="fetch-form" action="/proxy" method="get">
+        <input class="fetch-input" id="fetch-url" name="url" type="url" inputmode="url"
+               placeholder="https://example.com/" value="{{ url }}" required>
+        <button class="fetch-btn" type="submit">取得</button>
+    </form>
+
+    <div id="fetch-result" class="fetch-hidden">
+        <div class="fetch-meta" id="fetch-meta"></div>
+        <div class="fetch-tabs" role="tablist">
+            <button type="button" class="fetch-tab active" data-tab="preview">プレビュー</button>
+            <button type="button" class="fetch-tab" data-tab="source">HTMLソース</button>
+        </div>
+        <iframe id="fetch-preview" class="fetch-preview" sandbox="" title="取得したサイトのプレビュー"></iframe>
+        <pre id="fetch-source" class="fetch-source fetch-hidden"></pre>
+    </div>
+    <div id="fetch-error" class="fetch-error fetch-hidden" role="alert"></div>
+</div>
+
+<script>
+(function () {
+    const form = document.getElementById('fetch-form');
+    const input = document.getElementById('fetch-url');
+    const result = document.getElementById('fetch-result');
+    const meta = document.getElementById('fetch-meta');
+    const errorBox = document.getElementById('fetch-error');
+    const preview = document.getElementById('fetch-preview');
+    const source = document.getElementById('fetch-source');
+    let latestRequest = 0;
+
+    function showError(text) {
+        result.classList.add('fetch-hidden');
+        errorBox.textContent = text;
+        errorBox.classList.remove('fetch-hidden');
+    }
+
+    function selectTab(name) {
+        document.querySelectorAll('.fetch-tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
+        preview.classList.toggle('fetch-hidden', name !== 'preview');
+        source.classList.toggle('fetch-hidden', name !== 'source');
+    }
+    document.querySelectorAll('.fetch-tab').forEach((t) => t.addEventListener('click', () => selectTab(t.dataset.tab)));
+
+    async function run(url) {
+        const requestId = ++latestRequest;
+        errorBox.classList.add('fetch-hidden');
+        result.classList.remove('fetch-hidden');
+        meta.textContent = '取得中...';
+        preview.srcdoc = '';
+        source.textContent = '';
+        try {
+            const res = await fetch('/api/fetch-html?url=' + encodeURIComponent(url), { cache: 'no-store' });
+            const data = await res.json();
+            if (requestId !== latestRequest) return;
+            if (!res.ok || data.error) {
+                showError(data.error || '取得できませんでした');
+                return;
+            }
+            const warn = data.truncated ? ' ・ 2MBを超えたため途中で打ち切りました' : '';
+            meta.innerHTML = '';
+            meta.append(`最終URL: ${data.url} ・ HTTP ${data.status} ・ ${data.contentType} ・ ${Math.round(data.bytes / 1024)} KB`);
+            if (warn) {
+                const w = document.createElement('span');
+                w.className = 'fetch-warn';
+                w.textContent = warn;
+                meta.append(w);
+            }
+            // <base> で相対リンクを最終URLに結び付ける。スクリプトは sandbox で動かない。
+            const baseTag = `<base href="${data.url.replace(/"/g, '&quot;')}">`;
+            preview.srcdoc = baseTag + data.html;
+            source.textContent = data.html;
+            selectTab('preview');
+        } catch (e) {
+            if (requestId === latestRequest) showError('サーバーに接続できませんでした');
+        }
+    }
+
+    form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const url = input.value.trim();
+        if (!url) return;
+        history.replaceState(null, '', '/proxy?url=' + encodeURIComponent(url));
+        run(url);
+    });
+
+    const initial = new URLSearchParams(location.search).get('url') || input.value;
+    if (initial) run(initial.trim());
+})();
+</script>
+{% endblock %}

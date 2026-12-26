@@ -28,6 +28,7 @@ logger = logging.getLogger(__name__)
 from app.choco.cache import TTLCache as _ChocoTTLCache
 from app.choco.invidious import proxy_parallel as choco_proxy_parallel
 from app.choco.routers.videos import get_videoinfo_data
+from app.choco.http_client import get_client as choco_get_client
 
 _ICON_ID_RE = re.compile(r"^[A-Za-z0-9_.@\-]{1,64}$")
 _icon_cache: "_ChocoTTLCache[str, str]" = _ChocoTTLCache(default_ttl=3600, max_entries=2000)
@@ -2621,23 +2622,12 @@ async def watch(
 ):
     """ページ枠は即座に返す。動画情報(/api/video)・ストリーム(/api/streams)・
     関連動画・コメントは、それぞれ取得できた順にブラウザ側から表示する。
-    プレイリストだけは短時間だけ待って、間に合えばサーバー側で描画する。"""
+    """
     if not _VIDEO_ID_RE.match(v):
         return templates.TemplateResponse("404.html", {"request": request}, status_code=404)
 
+    # プレイリストも /api/playlist/{id} からブラウザ側で順次描画する
     playlist_videos: List[Dict[str, Any]] = []
-    if playlist_id:
-        try:
-            p_data = await asyncio.wait_for(_fetch_playlist(playlist_id, force_instance), timeout=2.0)
-        except Exception:
-            p_data = None
-        for item in ((p_data or {}).get("videos", []) or []):
-            if isinstance(item, dict):
-                playlist_videos.append({
-                    "videoId": item.get("videoId"),
-                    "title": item.get("title"),
-                    "author": item.get("author"),
-                })
 
     return templates.TemplateResponse(
         "watch.html",
@@ -2664,4 +2654,117 @@ async def watch(
             "stream_api_used": "",
             "api_used": "",
         },
+    )
+
+
+# ---------------------------------------------------------------------------
+# プレイリスト (choco の playlists と同じ取得) / 字幕 (Invidious の captions)
+# ---------------------------------------------------------------------------
+
+_PLAYLIST_ID_RE = re.compile(r"^[A-Za-z0-9_-]{2,64}$")
+_raw_video_cache: "_ChocoTTLCache[str, dict]" = _ChocoTTLCache(default_ttl=600, max_entries=300, copy_values=True)
+
+
+@router.get("/api/playlist/{playlist_id}")
+async def api_playlist(playlist_id: str, page: int = Query(1, ge=1)):
+    if not _PLAYLIST_ID_RE.match(playlist_id):
+        return JSONResponse({"error": "invalid id"}, status_code=400)
+    path = f"/api/v1/playlists/{quote(playlist_id, safe='')}?page={page}"
+    try:
+        result = await choco_proxy_parallel("playlist", path)
+    except Exception as exc:
+        logger.debug("playlist fetch failed %s: %s", playlist_id, exc)
+        return JSONResponse({"error": "プレイリストを取得できませんでした"}, status_code=502,
+                            headers={"Cache-Control": "no-store"})
+    data = result.get("data") if isinstance(result, dict) else None
+    if not isinstance(data, dict):
+        return JSONResponse({"error": "プレイリストを取得できませんでした"}, status_code=502)
+    videos = [
+        {
+            "videoId": v.get("videoId"),
+            "title": v.get("title", ""),
+            "author": v.get("author", ""),
+            "lengthSeconds": v.get("lengthSeconds", 0),
+        }
+        for v in (data.get("videos") or [])
+        if isinstance(v, dict) and v.get("videoId")
+    ]
+    return JSONResponse(
+        {"title": data.get("title", ""), "playlistId": playlist_id, "videos": videos},
+        headers={"Cache-Control": "public, max-age=120"},
+    )
+
+
+async def _raw_video(video_id: str) -> Optional[Dict[str, Any]]:
+    """Invidious の生の動画データ (captions を含む) を choco の取得経路で取る。"""
+
+    async def load() -> Dict[str, Any]:
+        result = await choco_proxy_parallel("video", f"/api/v1/videos/{quote(video_id, safe='')}")
+        data = result.get("data")
+        if not isinstance(data, dict):
+            raise LookupError("no data")
+        return {"data": data, "used_instance": result.get("used_instance", "")}
+
+    try:
+        return await _raw_video_cache.get_or_load(video_id, load, cache_if=lambda d: bool(d.get("data")))
+    except Exception as exc:
+        logger.debug("raw video fetch failed %s: %s", video_id, exc)
+        return None
+
+
+@router.get("/api/captions/{video_id}")
+async def api_captions(video_id: str):
+    if not _VIDEO_ID_RE.match(video_id):
+        return JSONResponse({"captions": [], "error": "invalid id"}, status_code=400)
+    raw = await _raw_video(video_id)
+    items = []
+    for cap in ((raw or {}).get("data", {}).get("captions") or []):
+        if not isinstance(cap, dict) or not cap.get("label"):
+            continue
+        label = str(cap["label"])
+        items.append({
+            "label": label,
+            "languageCode": cap.get("languageCode") or cap.get("language_code") or "",
+            "src": f"/api/captions/{video_id}/file?label={quote(label, safe='')}",
+        })
+    return JSONResponse({"captions": items}, headers={"Cache-Control": "public, max-age=300"})
+
+
+@router.get("/api/captions/{video_id}/file")
+async def api_caption_file(video_id: str, label: str = Query(...)):
+    """字幕ファイル (WebVTT)。上流インスタンスの同一ホストの字幕URLだけを取りに行く。"""
+    if not _VIDEO_ID_RE.match(video_id):
+        return Response(status_code=400)
+    raw = await _raw_video(video_id)
+    if not raw:
+        return Response(status_code=404)
+
+    cap = next(
+        (c for c in (raw["data"].get("captions") or [])
+         if isinstance(c, dict) and str(c.get("label")) == label),
+        None,
+    )
+    if not cap or not cap.get("url"):
+        return Response(status_code=404)
+
+    instance = str(raw.get("used_instance") or "").rstrip("/")
+    absolute = urljoin(instance + "/", str(cap["url"]))
+    if urlparse(absolute).netloc != urlparse(instance).netloc:
+        return Response(status_code=404)  # 上流の別ホストへは行かない
+
+    try:
+        client = await choco_get_client()
+        resp = await client.get(absolute, timeout=10)
+        resp.raise_for_status()
+    except Exception as exc:
+        logger.debug("caption fetch failed %s: %s", video_id, exc)
+        return Response(status_code=502)
+
+    text = resp.text[: 2 * 1024 * 1024]
+    if not text.lstrip().upper().startswith("WEBVTT"):
+        text = "WEBVTT\n\n" + text
+    return Response(
+        content=text,
+        media_type="text/vtt; charset=utf-8",
+        headers={"Cache-Control": "public, max-age=3600"},
     )

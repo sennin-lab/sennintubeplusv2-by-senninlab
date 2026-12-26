@@ -1,0 +1,631 @@
+{# 独自プレーヤー (stream モード): 再生エンジン・画質・字幕・独自コントロール・次の動画の確認 #}
+<style>
+    /* ---- Player ---- */
+    #player-wrapper {
+        position: relative;
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        background: #000;
+        border-radius: var(--radius-lg);
+        overflow: hidden;
+        box-shadow: var(--shadow-md);
+    }
+    @media (max-width: 1010px) {
+        #player-wrapper { border-radius: 0; box-shadow: none; }
+    }
+    video, iframe { width: 100%; height: 100%; border: none; outline: none; display: block; }
+    #iframe-container { position: absolute; inset: 0; z-index: 2; background: #000; }
+    #iframe-container iframe { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+    .loader-overlay {
+        position: absolute; inset: 0;
+        background: rgba(0, 0, 0, 0.45);
+        display: none;
+        align-items: center; justify-content: center;
+        z-index: 10;
+        pointer-events: none;
+    }
+    .loader-overlay.visible { display: flex; }
+    .yt-spinner {
+        width: 44px; height: 44px;
+        border: 4px solid rgba(255, 255, 255, 0.25);
+        border-top-color: #fff;
+        border-radius: 50%;
+        animation: yt-spin 0.8s linear infinite;
+    }
+    @keyframes yt-spin { to { transform: rotate(360deg); } }
+
+    .player-error {
+        position: absolute; inset: 0; z-index: 12;
+        display: flex; flex-direction: column;
+        align-items: center; justify-content: center;
+        gap: var(--space-2);
+        padding: var(--space-5);
+        text-align: center;
+        color: #f5f5f5;
+        background: rgba(12, 12, 12, 0.94);
+    }
+    .player-error-icon { font-size: 28px; color: #ff7a7a; }
+    .player-error-title { margin: 0; font-size: 1rem; font-weight: 700; }
+    .player-error-text { margin: 0; max-width: 420px; font-size: 0.85rem; line-height: 1.6; color: #c4c4c4; }
+    .player-error-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-top: var(--space-1); }
+
+    /* ---- 独自プレーヤーUI (stream モード) ---- */
+    #player-wrapper video::-webkit-media-controls { display: none !important; }
+    .vx { position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 12px 8px;
+        background: linear-gradient(transparent, rgba(0,0,0,.78)); color: #fff; z-index: 6;
+        opacity: 0; transform: translateY(6px); transition: opacity .25s ease, transform .25s ease;
+        pointer-events: none; user-select: none; }
+    .vx.is-visible { opacity: 1; transform: none; pointer-events: auto; }
+    .vx.is-hidden-src { display: none; }
+    .vx-seek { width: 100%; height: 14px; margin: 0 0 4px; accent-color: #ff0033; cursor: pointer; }
+    .vx-row { display: flex; align-items: center; gap: 6px; }
+    .vx-btn { background: transparent; border: none; color: #fff; cursor: pointer; font-size: 15px;
+        min-width: 34px; height: 34px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; }
+    .vx-btn:hover, .vx-btn:focus-visible { background: rgba(255,255,255,.16); outline: none; }
+    .vx-btn.is-active { color: #3ea6ff; }
+    .vx-time { font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; margin-left: 4px; }
+    .vx-spacer { flex: 1; }
+    .vx-vol { width: 80px; accent-color: #fff; }
+    .vx-menu-wrap { position: relative; }
+    .vx-menu { position: absolute; right: 0; bottom: 42px; min-width: 150px; max-height: 260px; overflow: auto;
+        background: rgba(20,20,20,.96); border-radius: 10px; padding: 6px; display: none; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+    .vx-menu.open { display: block; animation: vxMenuIn .18s ease; }
+    .vx-menu-item { display: block; width: 100%; text-align: left; background: transparent; border: none; color: #eee;
+        padding: 8px 10px; border-radius: 6px; cursor: pointer; font-size: 13px; white-space: nowrap; }
+    .vx-menu-item:hover { background: rgba(255,255,255,.12); }
+    .vx-menu-item[aria-checked="true"] { color: #3ea6ff; font-weight: 600; }
+    @keyframes vxMenuIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+    .vx-big-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); width: 64px; height: 64px;
+        border-radius: 50%; border: none; background: rgba(0,0,0,.55); color: #fff; font-size: 24px; cursor: pointer;
+        z-index: 5; display: none; align-items: center; justify-content: center; }
+    .vx-big-play.show { display: flex; }
+
+    /* 次の動画の確認 (プレイリストの終了時) */
+    .next-up { position: absolute; inset: 0; z-index: 9; display: flex; align-items: center; justify-content: center;
+        background: rgba(0,0,0,.55); color: #fff; animation: nextUpIn .25s ease; }
+    .next-up[hidden] { display: none; }
+    .next-up-box { width: min(92%, 420px); background: rgba(24,24,24,.96); border-radius: 14px; padding: 22px 20px; text-align: center; }
+    .next-up-title { font-size: 1.05rem; font-weight: 700; margin-bottom: 8px; }
+    .next-up-name { font-size: .9rem; color: #ccc; margin-bottom: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .next-up-count { font-size: .85rem; color: #3ea6ff; margin-bottom: 16px; font-variant-numeric: tabular-nums; }
+    .next-up-actions { display: flex; gap: 10px; justify-content: center; }
+    .next-up-actions button { padding: 8px 16px; border-radius: 999px; border: 1px solid #666; background: transparent; color: #fff; cursor: pointer; }
+    .next-up-actions button.primary { background: #fff; color: #111; border-color: #fff; font-weight: 600; }
+    @keyframes nextUpIn { from { opacity: 0; } to { opacity: 1; } }
+</style>
+
+        <div id="player-wrapper">
+            <div id="loader" class="loader-overlay" aria-hidden="true"><div class="yt-spinner"></div></div>
+            <video id="video-player" controls autoplay playsinline preload="auto" poster="/thumbnail?v={{ videoid }}">
+                お使いのブラウザは動画再生に対応していません。
+            </video>
+            <audio id="audio-sync" preload="auto" hidden></audio>
+            <div id="iframe-container" style="display:none;"></div>
+            <button type="button" class="vx-big-play" id="vx-big-play" aria-label="再生"><i class="fas fa-play"></i></button>
+            <div class="vx" id="vx" aria-label="動画コントロール">
+                <input type="range" class="vx-seek" id="vx-seek" min="0" max="1000" step="1" value="0" aria-label="再生位置">
+                <div class="vx-row">
+                    <button type="button" class="vx-btn" id="vx-play" aria-label="再生 / 一時停止"><i class="fas fa-play"></i></button>
+                    <span class="vx-time" id="vx-time">0:00 / 0:00</span>
+                    <span class="vx-spacer"></span>
+                    <button type="button" class="vx-btn" id="vx-mute" aria-label="ミュート"><i class="fas fa-volume-high"></i></button>
+                    <input type="range" class="vx-vol" id="vx-volume" min="0" max="1" step="0.05" value="1" aria-label="音量">
+                    <div class="vx-menu-wrap">
+                        <button type="button" class="vx-btn" id="vx-cc" aria-label="字幕" aria-haspopup="menu" aria-expanded="false"><i class="fas fa-closed-captioning"></i></button>
+                        <div class="vx-menu" id="vx-cc-menu" role="menu"></div>
+                    </div>
+                    <div class="vx-menu-wrap">
+                        <button type="button" class="vx-btn" id="vx-quality" aria-label="画質" aria-haspopup="menu" aria-expanded="false"><i class="fas fa-gear"></i></button>
+                        <div class="vx-menu" id="vx-quality-menu" role="menu"></div>
+                    </div>
+                    <button type="button" class="vx-btn" id="vx-full" aria-label="全画面"><i class="fas fa-expand"></i></button>
+                </div>
+            </div>
+            <div class="next-up" id="next-up" hidden role="alertdialog" aria-labelledby="next-up-title">
+                <div class="next-up-box">
+                    <div class="next-up-title" id="next-up-title">次の動画を再生しますか？</div>
+                    <div class="next-up-name" id="next-up-name"></div>
+                    <div class="next-up-count" id="next-up-count"></div>
+                    <div class="next-up-actions">
+                        <button type="button" class="primary" id="next-up-play">今すぐ再生</button>
+                        <button type="button" id="next-up-cancel">キャンセル</button>
+                    </div>
+                </div>
+            </div>
+            <div id="player-error" class="player-error" role="alert" hidden>
+                <i class="fas fa-triangle-exclamation player-error-icon" aria-hidden="true"></i>
+                <p class="player-error-title">動画を再生できませんでした</p>
+                <p class="player-error-text">利用できるすべての再生候補で読み込みに失敗しました。再試行するか、埋め込みプレイヤーで再生してください。</p>
+                <div class="player-error-actions">
+                    <button type="button" class="yt-pill-button is-primary" id="player-retry-btn" onclick="retryPlayback()">再試行</button>
+                    <button type="button" class="yt-pill-button" id="player-embed-btn" onclick="selectSourceMode('nocookie', { persist: false })">YouTube NoCookie で再生</button>
+                </div>
+            </div>
+        </div>
+
+<script>
+    const video = document.getElementById('video-player');
+    const audio = document.getElementById('audio-sync');
+    const iframeContainer = document.getElementById('iframe-container');
+    const loader = document.getElementById('loader');
+    const playerError = document.getElementById('player-error');
+
+    // ---------- Candidate selection ----------
+    const HLS_URL_RE = /\.m3u8|\/manifest\//i;
+
+    function normalizeStream(raw) {
+        if (!raw || typeof raw.url !== 'string' || !raw.url) return null;
+        const format = typeof raw.format === 'string' ? raw.format : '';
+        return {
+            url: raw.url,
+            format: format,
+            resolution: typeof raw.resolution === 'string' ? raw.resolution : '',
+            audioUrl: typeof raw.audioUrl === 'string' ? raw.audioUrl : '',
+            hls: /mpegurl/i.test(format) || HLS_URL_RE.test(raw.url),
+            videoOnly: /videoonly/i.test(format),
+        };
+    }
+
+    // Best first: (0) muxed non-HLS, (1) HLS, (2) video-only with an audio track.
+    // Video-only items without audioUrl cannot be played and are dropped.
+    function orderCandidates(streams, urls) {
+        const seen = new Set();
+        const out = [];
+        const add = (c) => {
+            if (c && !seen.has(c.url)) { seen.add(c.url); out.push(c); }
+        };
+        (Array.isArray(streams) ? streams : []).forEach((s) => add(normalizeStream(s)));
+        (Array.isArray(urls) ? urls : []).forEach((u) => add(normalizeStream(typeof u === 'string' ? { url: u } : u)));
+
+        const rank = (c) => {
+            if (c.hls) return 1;
+            if (c.videoOnly) return c.audioUrl ? 2 : -1;
+            return 0;
+        };
+        return out
+            .map((c, i) => ({ c, i, r: rank(c) }))
+            .filter((x) => x.r >= 0)
+            .sort((a, b) => a.r - b.r || a.i - b.i)
+            .map((x) => x.c);
+    }
+
+    function candidateLabel(c) {
+        const res = c.resolution || '不明';
+        const fmt = c.hls ? 'HLS' : c.format;
+        return fmt ? `${res} (${fmt})` : res;
+    }
+
+    let playableCandidates = [];
+    const playback = {
+        list: [],          // candidates for the current attempt chain
+        index: -1,
+        token: 0,          // bumped on every teardown; stale callbacks compare against it
+        timer: null,
+        current: null,
+        resumeAt: 0,
+        refreshed: false,  // one stream refresh per failure chain
+        broken: false,     // every candidate failed and nothing is playing
+        hls: null,
+    };
+
+    function setLoading(on) { loader.classList.toggle('visible', !!on); }
+    function showPlayerError() { setLoading(false); playerError.hidden = false; }
+    function hidePlayerError() { playerError.hidden = true; }
+    function hideIframe() {
+        iframeContainer.style.display = 'none';
+        iframeContainer.replaceChildren();
+        video.style.display = 'block';
+    }
+
+    function stopMedia() {
+        playback.token += 1;
+        clearTimeout(playback.timer);
+        playback.timer = null;
+        playback.current = null;
+        if (playback.hls) {
+            try { playback.hls.destroy(); } catch (e) {}
+            playback.hls = null;
+        }
+        audio.pause();
+        audio.removeAttribute('src');
+        audio.load();
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+    }
+
+    function playCandidate(index, resumeAt) {
+        if (index >= playback.list.length) {
+            handleAllFailed();
+            return;
+        }
+        stopMedia();
+        const token = playback.token;
+        const c = playback.list[index];
+        playback.index = index;
+        playback.current = c;
+        playback.resumeAt = resumeAt || 0;
+        playback.broken = false;
+        hidePlayerError();
+        hideIframe();
+        setLoading(true);
+        playback.timer = setTimeout(() => failCandidate(token, 'timeout'), START_TIMEOUT_MS);
+
+        if (c.audioUrl) {
+            audio.src = c.audioUrl;
+            audio.load();
+        }
+
+        if (c.hls) {
+            hlsReady.then(() => {
+                if (token !== playback.token) return;
+                if (typeof Hls !== 'undefined' && Hls.isSupported()) {
+                    const hls = new Hls();
+                    playback.hls = hls;
+                    hls.on(Hls.Events.ERROR, (_evt, data) => {
+                        if (data && data.fatal) failCandidate(token, 'hls:' + data.type);
+                    });
+                    hls.loadSource(c.url);
+                    hls.attachMedia(video);
+                } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+                    video.src = c.url;
+                } else {
+                    failCandidate(token, 'hls unsupported');
+                }
+            });
+        } else {
+            video.src = c.url;
+        }
+    }
+
+    function failCandidate(token, reason) {
+        if (token !== playback.token) return;
+        clearTimeout(playback.timer);
+        playback.timer = null;
+        console.warn('[player] candidate failed:', reason, playback.current && playback.current.url);
+        const next = playback.index + 1;
+        if (next < playback.list.length) {
+            showAlert(`再生できないため別の候補に切り替えます（${next + 1}/${playback.list.length}）`, 2500, true);
+            playCandidate(next, video.currentTime || 0);
+        } else {
+            handleAllFailed();
+        }
+    }
+
+    async function handleAllFailed() {
+        stopMedia();
+        playback.broken = true;
+        if (!playback.refreshed) {
+            playback.refreshed = true;
+            const t0 = playback.token;
+            setLoading(true);
+            showAlert('再生できる候補がないため、ストリームを取得し直しています...', 3000, true);
+            let data = null;
+            try {
+                // refresh=1: キャッシュを捨てて取り直す / proxy=1: 直リンクが拒否されるため中継URLに変える
+                data = await fetchJson(`/api/streams/${encodeURIComponent(videoId)}?refresh=1&proxy=1`, STREAM_REFRESH_TIMEOUT_MS);
+            } catch (e) {
+                console.warn('[player] stream refresh failed', e);
+            }
+            if (t0 !== playback.token) return; // the user acted in the meantime
+            if (data && orderCandidates(data.streamUrls, data.videoUrls).length) {
+                setCandidates(data.streamUrls, data.videoUrls);
+                playback.list = playableCandidates.slice();
+                playCandidate(0, 0);
+                return;
+            }
+        }
+        showPlayerError();
+    }
+
+    function onVideoReady() {
+        if (!playback.current) return;
+        clearTimeout(playback.timer);
+        playback.timer = null;
+        playback.refreshed = false;
+        playback.broken = false;
+        setLoading(false);
+    }
+
+    // ---------- Video element events ----------
+    video.addEventListener('loadedmetadata', () => {
+        if (playback.resumeAt > 0) {
+            try { video.currentTime = playback.resumeAt; } catch (e) {}
+            playback.resumeAt = 0;
+        }
+        syncAudioNow();
+    });
+    video.addEventListener('canplay', onVideoReady);
+    video.addEventListener('playing', onVideoReady);
+    video.addEventListener('error', () => {
+        const c = playback.current;
+        if (!c || playback.hls) return;                  // hls.js reports its own fatal errors
+        if (video.getAttribute('src') !== c.url) return; // stale error from an earlier source
+        failCandidate(playback.token, 'media error ' + (video.error ? video.error.code : '?'));
+    });
+
+    // ---------- Audio track sync (video-only streams) ----------
+    const hasSeparateAudio = () => audio.hasAttribute('src');
+    function setAudioTime(t) { try { audio.currentTime = t; } catch (e) {} }
+    function syncAudioNow() {
+        if (!hasSeparateAudio()) return;
+        setAudioTime(video.currentTime);
+        audio.playbackRate = video.playbackRate;
+        audio.volume = video.volume;
+        audio.muted = video.muted;
+    }
+
+    audio.addEventListener('loadedmetadata', syncAudioNow);
+    audio.addEventListener('error', () => {
+        if (hasSeparateAudio()) showAlert('音声トラックを読み込めませんでした', 2500, true);
+    });
+    video.addEventListener('play', () => {
+        if (hasSeparateAudio()) { setAudioTime(video.currentTime); safePlay(audio); }
+    });
+    video.addEventListener('playing', () => {
+        if (hasSeparateAudio() && audio.paused && !video.paused) { setAudioTime(video.currentTime); safePlay(audio); }
+    });
+    video.addEventListener('pause', () => { if (hasSeparateAudio()) audio.pause(); });
+    video.addEventListener('waiting', () => { if (hasSeparateAudio()) audio.pause(); });
+    video.addEventListener('seeking', () => { if (hasSeparateAudio()) setAudioTime(video.currentTime); });
+    video.addEventListener('ratechange', () => { if (hasSeparateAudio()) audio.playbackRate = video.playbackRate; });
+    video.addEventListener('volumechange', () => {
+        if (hasSeparateAudio()) { audio.volume = video.volume; audio.muted = video.muted; }
+    });
+    video.addEventListener('timeupdate', () => {
+        if (!hasSeparateAudio() || video.paused || audio.seeking || audio.readyState < 3) return;
+        if (Math.abs(audio.currentTime - video.currentTime) > 0.3) setAudioTime(video.currentTime);
+    });
+
+
+    // ---------- Quality menu ----------
+    function setCandidates(streams, urls) {
+        playableCandidates = orderCandidates(streams, urls);
+        renderQualityItems();
+    }
+
+    function renderQualityItems() {
+        const menu = document.getElementById('qualityMenu');
+        menu.querySelectorAll('[data-idx]').forEach((n) => n.remove());
+        playableCandidates.forEach((c, idx) => {
+            const item = document.createElement('div');
+            item.className = 'yt-dropdown-item';
+            item.dataset.idx = String(idx);
+            item.dataset.type = c.hls ? 'm3u8' : 'mp4';
+            item.setAttribute('role', 'option');
+            item.setAttribute('aria-selected', 'false');
+            item.textContent = candidateLabel(c);
+            menu.appendChild(item);
+        });
+        if (typeof renderVxQualityMenu === 'function') renderVxQualityMenu();
+    }
+
+    function setQualityLabel(text) {
+        document.getElementById('qualityLabel').textContent = '画質: ' + text;
+        document.getElementById('cpCurrentQualityText').textContent = text;
+    }
+
+    function markQualitySelected(item) {
+        document.querySelectorAll('#qualityMenu .yt-dropdown-item').forEach((i) => {
+            const on = i === item;
+            i.classList.toggle('selected', on);
+            i.setAttribute('aria-selected', String(on));
+        });
+    }
+
+    function selectAutoQuality() {
+        playback.list = playableCandidates.slice();
+        setQualityLabel('自動');
+        playCandidate(0, video.currentTime || 0);
+    }
+
+    function selectManualQuality(idx) {
+        const chosen = playableCandidates[idx];
+        if (!chosen) return;
+        // Chosen item first; the rest of the best-first list stays as fallback.
+        playback.list = [chosen].concat(playableCandidates.filter((_, i) => i !== idx));
+        setQualityLabel(candidateLabel(chosen));
+        playCandidate(0, video.currentTime || 0);
+    }
+
+    // 画質メニューは後ろのマークアップにあるため、DOM の準備ができてから結びつける
+    document.addEventListener('DOMContentLoaded', () => {
+        document.getElementById('qualityMenu').addEventListener('click', (e) => {
+            const item = e.target.closest('.yt-dropdown-item');
+            if (!item) return;
+            if (item.dataset.auto) {
+                markQualitySelected(item);
+                selectAutoQuality();
+            } else {
+                markQualitySelected(item);
+                selectManualQuality(Number(item.dataset.idx));
+            }
+            closeDropdown('qualitySelect');
+        });
+    });
+
+
+    // ---------- 独自UI: 再生 / シーク / 音量 / 字幕 / 画質 / 全画面 ----------
+    const vx = document.getElementById('vx');
+    const vxBig = document.getElementById('vx-big-play');
+    const wrapper = document.getElementById('player-wrapper');
+    let vxHideTimer = null;
+    let vxSeeking = false;
+
+    function fmtTime(sec) {
+        if (!isFinite(sec) || sec < 0) sec = 0;
+        const s = Math.floor(sec % 60).toString().padStart(2, '0');
+        const m = Math.floor((sec / 60) % 60);
+        const h = Math.floor(sec / 3600);
+        return h ? `${h}:${m.toString().padStart(2, '0')}:${s}` : `${m}:${s}`;
+    }
+
+    function vxIsStreamMode() { return !document.getElementById('iframe-container').style.display || document.getElementById('iframe-container').style.display === 'none'; }
+
+    function vxShow() {
+        if (!vxIsStreamMode()) return;
+        vx.classList.add('is-visible');
+        clearTimeout(vxHideTimer);
+        if (!video.paused && !vxSeeking) vxHideTimer = setTimeout(() => vx.classList.remove('is-visible'), 2500);
+    }
+
+    function vxSyncPlayButton() {
+        const icon = document.querySelector('#vx-play i');
+        icon.className = video.paused ? 'fas fa-play' : 'fas fa-pause';
+        vxBig.classList.toggle('show', video.paused && vxIsStreamMode());
+        document.querySelector('#vx-big-play i').className = video.paused ? 'fas fa-play' : 'fas fa-pause';
+    }
+
+    function vxTogglePlay() {
+        if (video.paused) safePlay(video); else video.pause();
+    }
+
+    function vxUpdateTime() {
+        const d = video.duration;
+        document.getElementById('vx-time').textContent = `${fmtTime(video.currentTime)} / ${fmtTime(d)}`;
+        if (!vxSeeking && isFinite(d) && d > 0) {
+            document.getElementById('vx-seek').value = String(Math.round((video.currentTime / d) * 1000));
+        }
+    }
+
+    document.getElementById('vx-play').addEventListener('click', vxTogglePlay);
+    vxBig.addEventListener('click', vxTogglePlay);
+    video.addEventListener('click', () => { vxShow(); });
+    video.addEventListener('play', vxSyncPlayButton);
+    video.addEventListener('pause', () => { vxSyncPlayButton(); vx.classList.add('is-visible'); });
+    video.addEventListener('timeupdate', vxUpdateTime);
+    video.addEventListener('durationchange', vxUpdateTime);
+    video.addEventListener('loadedmetadata', vxUpdateTime);
+    wrapper.addEventListener('pointermove', vxShow);
+    wrapper.addEventListener('pointerleave', () => { if (!video.paused) vx.classList.remove('is-visible'); });
+
+    const seekEl = document.getElementById('vx-seek');
+    seekEl.addEventListener('pointerdown', () => { vxSeeking = true; });
+    seekEl.addEventListener('input', () => {
+        const d = video.duration;
+        if (!isFinite(d) || d <= 0) return;
+        document.getElementById('vx-time').textContent = `${fmtTime((seekEl.value / 1000) * d)} / ${fmtTime(d)}`;
+    });
+    seekEl.addEventListener('change', () => {
+        vxSeeking = false;
+        const d = video.duration;
+        if (!isFinite(d) || d <= 0) return;
+        const t = (seekEl.value / 1000) * d;
+        try { video.currentTime = t; } catch (e) {}
+        setAudioTime(t);
+    });
+
+    const volEl = document.getElementById('vx-volume');
+    function applyVolume() {
+        const v = Number(volEl.value);
+        video.volume = v;
+        audio.volume = v;
+        const muted = v === 0 || video.muted;
+        document.querySelector('#vx-mute i').className = muted ? 'fas fa-volume-xmark' : 'fas fa-volume-high';
+    }
+    volEl.addEventListener('input', () => { video.muted = false; audio.muted = false; applyVolume(); });
+    document.getElementById('vx-mute').addEventListener('click', () => {
+        video.muted = !video.muted;
+        audio.muted = video.muted;
+        applyVolume();
+    });
+
+    document.getElementById('vx-full').addEventListener('click', () => {
+        if (document.fullscreenElement) document.exitFullscreen();
+        else if (wrapper.requestFullscreen) wrapper.requestFullscreen().catch(() => {});
+    });
+
+    // メニュー (字幕・画質) の開閉。外側を押すと閉じる
+    function vxToggleMenu(btnId, menuId, force) {
+        const menu = document.getElementById(menuId);
+        const btn = document.getElementById(btnId);
+        const open = force === undefined ? !menu.classList.contains('open') : force;
+        document.querySelectorAll('.vx-menu.open').forEach((m) => { if (m !== menu) m.classList.remove('open'); });
+        menu.classList.toggle('open', open);
+        if (btn) btn.setAttribute('aria-expanded', String(open));
+    }
+    document.getElementById('vx-cc').addEventListener('click', (e) => { e.stopPropagation(); vxToggleMenu('vx-cc', 'vx-cc-menu'); });
+    document.getElementById('vx-quality').addEventListener('click', (e) => { e.stopPropagation(); vxToggleMenu('vx-quality', 'vx-quality-menu'); });
+    document.addEventListener('click', (e) => {
+        if (!e.target.closest('.vx-menu-wrap')) {
+            vxToggleMenu('vx-cc', 'vx-cc-menu', false);
+            vxToggleMenu('vx-quality', 'vx-quality-menu', false);
+        }
+    });
+
+    function vxMenuItem(label, checked, onPick) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'vx-menu-item';
+        b.setAttribute('role', 'menuitemradio');
+        b.setAttribute('aria-checked', String(!!checked));
+        b.textContent = label;
+        b.addEventListener('click', (e) => { e.stopPropagation(); onPick(); });
+        return b;
+    }
+
+    // 画質: 自動 + 取得できた候補
+    function renderVxQualityMenu() {
+        const menu = document.getElementById('vx-quality-menu');
+        const selected = document.getElementById('qualityLabel') ? document.getElementById('qualityLabel').textContent : '';
+        menu.replaceChildren();
+        menu.appendChild(vxMenuItem('自動', selected.indexOf('自動') !== -1, () => {
+            document.querySelector('#qualityMenu [data-auto]') && markQualitySelected(document.querySelector('#qualityMenu [data-auto]'));
+            selectAutoQuality();
+            vxToggleMenu('', 'vx-quality-menu', false);
+            renderVxQualityMenu();
+        }));
+        playableCandidates.forEach((c, idx) => {
+            const label = candidateLabel(c);
+            menu.appendChild(vxMenuItem(label, selected === label, () => {
+                selectManualQuality(idx);
+                vxToggleMenu('', 'vx-quality-menu', false);
+                renderVxQualityMenu();
+            }));
+        });
+    }
+
+    // 字幕: 一覧は /api/captions から順次追加する
+    let captionLabels = [];
+    function renderVxCaptionMenu(activeLabel) {
+        const menu = document.getElementById('vx-cc-menu');
+        menu.replaceChildren();
+        menu.appendChild(vxMenuItem('字幕オフ', !activeLabel, () => { setCaption(null); }));
+        captionLabels.forEach((label) => {
+            menu.appendChild(vxMenuItem(label, activeLabel === label, () => { setCaption(label); }));
+        });
+        document.getElementById('vx-cc').classList.toggle('is-active', !!activeLabel);
+    }
+
+    function setCaption(label) {
+        const tracks = Array.from(video.querySelectorAll('track'));
+        tracks.forEach((tr) => { tr.track.mode = (label && tr.dataset.label === label) ? 'showing' : 'disabled'; });
+        if (label) lsSet('pref_caption_label', label); else lsSet('pref_caption_label', '');
+        renderVxCaptionMenu(label);
+        vxToggleMenu('', 'vx-cc-menu', false);
+    }
+
+    async function loadCaptions() {
+        try {
+            const data = await fetchJson(`/api/captions/${encodeURIComponent(videoId)}`, 10000);
+            const list = (data && Array.isArray(data.captions)) ? data.captions : [];
+            list.forEach((c) => {
+                const tr = document.createElement('track');
+                tr.kind = 'subtitles';
+                tr.label = c.label;
+                tr.srclang = c.languageCode || 'und';
+                tr.src = c.src;
+                tr.dataset.label = c.label;
+                video.appendChild(tr);
+                captionLabels.push(c.label);
+            });
+            const saved = lsGet('pref_caption_label') || '';
+            const pick = captionLabels.includes(saved) ? saved : null;
+            renderVxCaptionMenu(pick);
+            if (pick) setCaption(pick);
+        } catch (e) {
+            console.warn('[captions] load failed', e);
+        }
+    }
+</script>

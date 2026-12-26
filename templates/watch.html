@@ -32,54 +32,6 @@
         .yt-primary-info, .yt-secondary-column { padding-left: 16px; padding-right: 16px; }
     }
 
-    /* ---- Player ---- */
-    #player-wrapper {
-        position: relative;
-        width: 100%;
-        aspect-ratio: 16 / 9;
-        background: #000;
-        border-radius: var(--radius-lg);
-        overflow: hidden;
-        box-shadow: var(--shadow-md);
-    }
-    @media (max-width: 1010px) {
-        #player-wrapper { border-radius: 0; box-shadow: none; }
-    }
-    video, iframe { width: 100%; height: 100%; border: none; outline: none; display: block; }
-
-    .loader-overlay {
-        position: absolute; inset: 0;
-        background: rgba(0, 0, 0, 0.45);
-        display: none;
-        align-items: center; justify-content: center;
-        z-index: 10;
-        pointer-events: none;
-    }
-    .loader-overlay.visible { display: flex; }
-    .yt-spinner {
-        width: 44px; height: 44px;
-        border: 4px solid rgba(255, 255, 255, 0.25);
-        border-top-color: #fff;
-        border-radius: 50%;
-        animation: yt-spin 0.8s linear infinite;
-    }
-    @keyframes yt-spin { to { transform: rotate(360deg); } }
-
-    .player-error {
-        position: absolute; inset: 0; z-index: 12;
-        display: flex; flex-direction: column;
-        align-items: center; justify-content: center;
-        gap: var(--space-2);
-        padding: var(--space-5);
-        text-align: center;
-        color: #f5f5f5;
-        background: rgba(12, 12, 12, 0.94);
-    }
-    .player-error-icon { font-size: 28px; color: #ff7a7a; }
-    .player-error-title { margin: 0; font-size: 1rem; font-weight: 700; }
-    .player-error-text { margin: 0; max-width: 420px; font-size: 0.85rem; line-height: 1.6; color: #c4c4c4; }
-    .player-error-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-top: var(--space-1); }
-
     /* ---- Title and owner row ---- */
     .yt-video-title {
         font-size: 1.25rem;
@@ -313,6 +265,25 @@
         color: var(--text-secondary); font-size: 0.9rem;
     }
     .yt-comment-state p { margin: 0; }
+
+
+    /* プレイリストパネルの開閉アニメーション */
+    .yt-playlist-panel { transform-origin: top right; }
+    .yt-playlist-panel.is-closing { animation: playlistOut .36s cubic-bezier(.4,0,.2,1) forwards; overflow: hidden; pointer-events: none; }
+    .yt-playlist-panel.is-opening { animation: playlistIn .36s cubic-bezier(.2,.8,.2,1); }
+    @keyframes playlistOut {
+        from { opacity: 1; transform: none; max-height: 80vh; }
+        60%  { opacity: 0; transform: translateY(-6px) scale(.98); max-height: 80vh; }
+        to   { opacity: 0; transform: translateY(-6px) scale(.98); max-height: 0; margin-bottom: 0; }
+    }
+    @keyframes playlistIn {
+        from { opacity: 0; transform: translateY(-6px) scale(.98); max-height: 0; }
+        to   { opacity: 1; transform: none; max-height: 80vh; }
+    }
+    .yt-playlist-reopen { display: none; width: 100%; margin-bottom: 10px; padding: 9px 12px; border-radius: 12px;
+        border: 1px solid var(--border, rgba(127,127,127,.35)); background: var(--surface, transparent); color: var(--text);
+        cursor: pointer; font-size: .85rem; text-align: left; }
+    .yt-playlist-reopen.show { display: block; animation: playlistIn .3s ease; }
 
     /* ---- Recommendations and playlist ---- */
     .yt-recommend-card {
@@ -736,23 +707,7 @@
 
 <div class="yt-watch-page-container">
     <div class="yt-primary-column">
-        <div id="player-wrapper">
-            <div id="loader" class="loader-overlay" aria-hidden="true"><div class="yt-spinner"></div></div>
-            <video id="video-player" controls autoplay playsinline preload="auto" poster="/thumbnail?v={{ videoid }}">
-                お使いのブラウザは動画再生に対応していません。
-            </video>
-            <audio id="audio-sync" preload="auto" hidden></audio>
-            <div id="iframe-container" style="display:none;"></div>
-            <div id="player-error" class="player-error" role="alert" hidden>
-                <i class="fas fa-triangle-exclamation player-error-icon" aria-hidden="true"></i>
-                <p class="player-error-title">動画を再生できませんでした</p>
-                <p class="player-error-text">利用できるすべての再生候補で読み込みに失敗しました。再試行するか、埋め込みプレイヤーで再生してください。</p>
-                <div class="player-error-actions">
-                    <button type="button" class="yt-pill-button is-primary" id="player-retry-btn" onclick="retryPlayback()">再試行</button>
-                    <button type="button" class="yt-pill-button" id="player-embed-btn" onclick="selectSourceMode('nocookie', { persist: false })">YouTube NoCookie で再生</button>
-                </div>
-            </div>
-        </div>
+        {% include "videoplayer.html" %}
 
         <div class="yt-primary-info">
             <h1 class="yt-video-title" id="video-title">
@@ -860,7 +815,8 @@
     </div>
 
     <div class="yt-secondary-column" id="recommend-column">
-        {% if playlist_videos %}
+        <button type="button" class="yt-playlist-reopen" id="playlist-reopen" onclick="openPlaylist()"><i class="fas fa-list"></i> プレイリストを表示</button>
+        {% if playlist_id %}
         <div class="yt-playlist-panel" id="playlist-panel">
             <div class="yt-playlist-panel-header">
                 <div style="display: flex; flex-direction: column; gap: 2px;">
@@ -869,6 +825,7 @@
                 </div>
                 <i class="fas fa-times yt-playlist-panel-close" onclick="closePlaylist()" title="閉じる" role="button" aria-label="閉じる"></i>
             </div>
+            <div id="playlist-items">
             {% for pv in playlist_videos %}
             <a href="/watch?v={{ pv.videoId }}&list={{ playlist_id }}" class="yt-playlist-panel-item {% if pv.videoId == videoid %}active{% endif %}">
                 <div class="yt-playlist-panel-num">{{ loop.index }}</div>
@@ -881,6 +838,7 @@
                 </div>
             </a>
             {% endfor %}
+            </div>
         </div>
         {% endif %}
 
@@ -899,28 +857,12 @@
                 </div>
             </a>
             {% endfor %}
-        {% else %}
-            {% for i in range(8) %}
-            <div class="yt-recommend-skeleton-card">
-                <div class="skeleton-box yt-recommend-skeleton-thumb"></div>
-                <div class="yt-recommend-skeleton-info">
-                    <div class="skeleton-box skeleton-text" style="width: 90%; height: 14px;"></div>
-                    <div class="skeleton-box skeleton-text" style="width: 70%; height: 14px;"></div>
-                    <div class="skeleton-box skeleton-text" style="width: 50%; height: 12px; margin-top:4px;"></div>
-                </div>
-            </div>
-            {% endfor %}
         {% endif %}
     </div>
 </div>
 
 <script>
     // ---------- Server data ----------
-    const video = document.getElementById('video-player');
-    const audio = document.getElementById('audio-sync');
-    const iframeContainer = document.getElementById('iframe-container');
-    const loader = document.getElementById('loader');
-    const playerError = document.getElementById('player-error');
     const videoId = {{ videoid|tojson }};
     const authorId = {{ (author_id or '')|tojson }};
     const streamApiUsed = {{ (stream_api_used or '')|tojson }};
@@ -929,6 +871,7 @@
     const SERVER_STREAMS = {{ (streamUrls or [])|tojson }};
     const SERVER_VIDEO_URLS = {{ (videourls or [])|tojson }};
     const SERVER_HAS_INFO = {{ 'true' if video_title else 'false' }};
+    const PLAYLIST_ID = {{ (playlist_id or '')|tojson }};
 
     const START_TIMEOUT_MS = 8000;
     const STREAM_REFRESH_TIMEOUT_MS = 12000;
@@ -965,295 +908,6 @@
             s.addEventListener('error', done);
         }
         setTimeout(done, 6000);
-    });
-
-    // ---------- Candidate selection ----------
-    const HLS_URL_RE = /\.m3u8|\/manifest\//i;
-
-    function normalizeStream(raw) {
-        if (!raw || typeof raw.url !== 'string' || !raw.url) return null;
-        const format = typeof raw.format === 'string' ? raw.format : '';
-        return {
-            url: raw.url,
-            format: format,
-            resolution: typeof raw.resolution === 'string' ? raw.resolution : '',
-            audioUrl: typeof raw.audioUrl === 'string' ? raw.audioUrl : '',
-            hls: /mpegurl/i.test(format) || HLS_URL_RE.test(raw.url),
-            videoOnly: /videoonly/i.test(format),
-        };
-    }
-
-    // Best first: (0) muxed non-HLS, (1) HLS, (2) video-only with an audio track.
-    // Video-only items without audioUrl cannot be played and are dropped.
-    function orderCandidates(streams, urls) {
-        const seen = new Set();
-        const out = [];
-        const add = (c) => {
-            if (c && !seen.has(c.url)) { seen.add(c.url); out.push(c); }
-        };
-        (Array.isArray(streams) ? streams : []).forEach((s) => add(normalizeStream(s)));
-        (Array.isArray(urls) ? urls : []).forEach((u) => add(normalizeStream(typeof u === 'string' ? { url: u } : u)));
-
-        const rank = (c) => {
-            if (c.hls) return 1;
-            if (c.videoOnly) return c.audioUrl ? 2 : -1;
-            return 0;
-        };
-        return out
-            .map((c, i) => ({ c, i, r: rank(c) }))
-            .filter((x) => x.r >= 0)
-            .sort((a, b) => a.r - b.r || a.i - b.i)
-            .map((x) => x.c);
-    }
-
-    function candidateLabel(c) {
-        const res = c.resolution || '不明';
-        const fmt = c.hls ? 'HLS' : c.format;
-        return fmt ? `${res} (${fmt})` : res;
-    }
-
-    let playableCandidates = [];
-    const playback = {
-        list: [],          // candidates for the current attempt chain
-        index: -1,
-        token: 0,          // bumped on every teardown; stale callbacks compare against it
-        timer: null,
-        current: null,
-        resumeAt: 0,
-        refreshed: false,  // one stream refresh per failure chain
-        broken: false,     // every candidate failed and nothing is playing
-        hls: null,
-    };
-
-    function setLoading(on) { loader.classList.toggle('visible', !!on); }
-    function showPlayerError() { setLoading(false); playerError.hidden = false; }
-    function hidePlayerError() { playerError.hidden = true; }
-    function hideIframe() {
-        iframeContainer.style.display = 'none';
-        iframeContainer.replaceChildren();
-        video.style.display = 'block';
-    }
-
-    function stopMedia() {
-        playback.token += 1;
-        clearTimeout(playback.timer);
-        playback.timer = null;
-        playback.current = null;
-        if (playback.hls) {
-            try { playback.hls.destroy(); } catch (e) {}
-            playback.hls = null;
-        }
-        audio.pause();
-        audio.removeAttribute('src');
-        audio.load();
-        video.pause();
-        video.removeAttribute('src');
-        video.load();
-    }
-
-    function playCandidate(index, resumeAt) {
-        if (index >= playback.list.length) {
-            handleAllFailed();
-            return;
-        }
-        stopMedia();
-        const token = playback.token;
-        const c = playback.list[index];
-        playback.index = index;
-        playback.current = c;
-        playback.resumeAt = resumeAt || 0;
-        playback.broken = false;
-        hidePlayerError();
-        hideIframe();
-        setLoading(true);
-        playback.timer = setTimeout(() => failCandidate(token, 'timeout'), START_TIMEOUT_MS);
-
-        if (c.audioUrl) {
-            audio.src = c.audioUrl;
-            audio.load();
-        }
-
-        if (c.hls) {
-            hlsReady.then(() => {
-                if (token !== playback.token) return;
-                if (typeof Hls !== 'undefined' && Hls.isSupported()) {
-                    const hls = new Hls();
-                    playback.hls = hls;
-                    hls.on(Hls.Events.ERROR, (_evt, data) => {
-                        if (data && data.fatal) failCandidate(token, 'hls:' + data.type);
-                    });
-                    hls.loadSource(c.url);
-                    hls.attachMedia(video);
-                } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-                    video.src = c.url;
-                } else {
-                    failCandidate(token, 'hls unsupported');
-                }
-            });
-        } else {
-            video.src = c.url;
-        }
-    }
-
-    function failCandidate(token, reason) {
-        if (token !== playback.token) return;
-        clearTimeout(playback.timer);
-        playback.timer = null;
-        console.warn('[player] candidate failed:', reason, playback.current && playback.current.url);
-        const next = playback.index + 1;
-        if (next < playback.list.length) {
-            showAlert(`再生できないため別の候補に切り替えます（${next + 1}/${playback.list.length}）`, 2500, true);
-            playCandidate(next, video.currentTime || 0);
-        } else {
-            handleAllFailed();
-        }
-    }
-
-    async function handleAllFailed() {
-        stopMedia();
-        playback.broken = true;
-        if (!playback.refreshed) {
-            playback.refreshed = true;
-            const t0 = playback.token;
-            setLoading(true);
-            showAlert('再生できる候補がないため、ストリームを取得し直しています...', 3000, true);
-            let data = null;
-            try {
-                // refresh=1: キャッシュを捨てて取り直す / proxy=1: 直リンクが拒否されるため中継URLに変える
-                data = await fetchJson(`/api/streams/${encodeURIComponent(videoId)}?refresh=1&proxy=1`, STREAM_REFRESH_TIMEOUT_MS);
-            } catch (e) {
-                console.warn('[player] stream refresh failed', e);
-            }
-            if (t0 !== playback.token) return; // the user acted in the meantime
-            if (data && orderCandidates(data.streamUrls, data.videoUrls).length) {
-                setCandidates(data.streamUrls, data.videoUrls);
-                playback.list = playableCandidates.slice();
-                playCandidate(0, 0);
-                return;
-            }
-        }
-        showPlayerError();
-    }
-
-    function onVideoReady() {
-        if (!playback.current) return;
-        clearTimeout(playback.timer);
-        playback.timer = null;
-        playback.refreshed = false;
-        playback.broken = false;
-        setLoading(false);
-    }
-
-    // ---------- Video element events ----------
-    video.addEventListener('loadedmetadata', () => {
-        if (playback.resumeAt > 0) {
-            try { video.currentTime = playback.resumeAt; } catch (e) {}
-            playback.resumeAt = 0;
-        }
-        syncAudioNow();
-    });
-    video.addEventListener('canplay', onVideoReady);
-    video.addEventListener('playing', onVideoReady);
-    video.addEventListener('error', () => {
-        const c = playback.current;
-        if (!c || playback.hls) return;                  // hls.js reports its own fatal errors
-        if (video.getAttribute('src') !== c.url) return; // stale error from an earlier source
-        failCandidate(playback.token, 'media error ' + (video.error ? video.error.code : '?'));
-    });
-
-    // ---------- Audio track sync (video-only streams) ----------
-    const hasSeparateAudio = () => audio.hasAttribute('src');
-    function setAudioTime(t) { try { audio.currentTime = t; } catch (e) {} }
-    function syncAudioNow() {
-        if (!hasSeparateAudio()) return;
-        setAudioTime(video.currentTime);
-        audio.playbackRate = video.playbackRate;
-        audio.volume = video.volume;
-        audio.muted = video.muted;
-    }
-
-    audio.addEventListener('loadedmetadata', syncAudioNow);
-    audio.addEventListener('error', () => {
-        if (hasSeparateAudio()) showAlert('音声トラックを読み込めませんでした', 2500, true);
-    });
-    video.addEventListener('play', () => {
-        if (hasSeparateAudio()) { setAudioTime(video.currentTime); safePlay(audio); }
-    });
-    video.addEventListener('playing', () => {
-        if (hasSeparateAudio() && audio.paused && !video.paused) { setAudioTime(video.currentTime); safePlay(audio); }
-    });
-    video.addEventListener('pause', () => { if (hasSeparateAudio()) audio.pause(); });
-    video.addEventListener('waiting', () => { if (hasSeparateAudio()) audio.pause(); });
-    video.addEventListener('seeking', () => { if (hasSeparateAudio()) setAudioTime(video.currentTime); });
-    video.addEventListener('ratechange', () => { if (hasSeparateAudio()) audio.playbackRate = video.playbackRate; });
-    video.addEventListener('volumechange', () => {
-        if (hasSeparateAudio()) { audio.volume = video.volume; audio.muted = video.muted; }
-    });
-    video.addEventListener('timeupdate', () => {
-        if (!hasSeparateAudio() || video.paused || audio.seeking || audio.readyState < 3) return;
-        if (Math.abs(audio.currentTime - video.currentTime) > 0.3) setAudioTime(video.currentTime);
-    });
-
-    // ---------- Quality menu ----------
-    function setCandidates(streams, urls) {
-        playableCandidates = orderCandidates(streams, urls);
-        renderQualityItems();
-    }
-
-    function renderQualityItems() {
-        const menu = document.getElementById('qualityMenu');
-        menu.querySelectorAll('[data-idx]').forEach((n) => n.remove());
-        playableCandidates.forEach((c, idx) => {
-            const item = document.createElement('div');
-            item.className = 'yt-dropdown-item';
-            item.dataset.idx = String(idx);
-            item.dataset.type = c.hls ? 'm3u8' : 'mp4';
-            item.setAttribute('role', 'option');
-            item.setAttribute('aria-selected', 'false');
-            item.textContent = candidateLabel(c);
-            menu.appendChild(item);
-        });
-    }
-
-    function setQualityLabel(text) {
-        document.getElementById('qualityLabel').textContent = '画質: ' + text;
-        document.getElementById('cpCurrentQualityText').textContent = text;
-    }
-
-    function markQualitySelected(item) {
-        document.querySelectorAll('#qualityMenu .yt-dropdown-item').forEach((i) => {
-            const on = i === item;
-            i.classList.toggle('selected', on);
-            i.setAttribute('aria-selected', String(on));
-        });
-    }
-
-    function selectAutoQuality() {
-        playback.list = playableCandidates.slice();
-        setQualityLabel('自動');
-        playCandidate(0, video.currentTime || 0);
-    }
-
-    function selectManualQuality(idx) {
-        const chosen = playableCandidates[idx];
-        if (!chosen) return;
-        // Chosen item first; the rest of the best-first list stays as fallback.
-        playback.list = [chosen].concat(playableCandidates.filter((_, i) => i !== idx));
-        setQualityLabel(candidateLabel(chosen));
-        playCandidate(0, video.currentTime || 0);
-    }
-
-    document.getElementById('qualityMenu').addEventListener('click', (e) => {
-        const item = e.target.closest('.yt-dropdown-item');
-        if (!item) return;
-        if (item.dataset.auto) {
-            markQualitySelected(item);
-            selectAutoQuality();
-        } else {
-            markQualitySelected(item);
-            selectManualQuality(Number(item.dataset.idx));
-        }
-        closeDropdown('qualitySelect');
     });
 
     function closeDropdown(id) { document.getElementById(id).classList.remove('open'); }
@@ -1310,6 +964,8 @@
         // Embed modes: pause our player, keep its source so switching back resumes.
         video.pause();
         audio.pause();
+        vx.classList.remove('is-visible');
+        vxBig.classList.remove('show');
         hidePlayerError();
         setLoading(false);
         video.style.display = 'none';
@@ -1381,7 +1037,30 @@
 
     function closePlaylist() {
         const panel = document.getElementById('playlist-panel');
-        if (panel) panel.style.display = 'none';
+        const reopen = document.getElementById('playlist-reopen');
+        if (!panel || panel.classList.contains('is-closing')) return;
+        panel.classList.remove('is-opening');
+        panel.classList.add('is-closing');
+        const done = () => {
+            panel.removeEventListener('animationend', onEnd);
+            panel.classList.remove('is-closing');
+            panel.hidden = true;
+            if (reopen) reopen.classList.add('show');
+        };
+        const onEnd = (e) => { if (e.target === panel) done(); };
+        panel.addEventListener('animationend', onEnd);
+        setTimeout(done, 450); // アニメーションが動かない環境でも必ず閉じる
+    }
+
+    function openPlaylist() {
+        const panel = document.getElementById('playlist-panel');
+        const reopen = document.getElementById('playlist-reopen');
+        if (!panel) return;
+        panel.hidden = false;
+        panel.classList.remove('is-closing');
+        panel.classList.add('is-opening');
+        if (reopen) reopen.classList.remove('show');
+        setTimeout(() => panel.classList.remove('is-opening'), 400);
     }
 
     // ---------- Description ----------
@@ -1742,9 +1421,15 @@
     }
 
     // 関連動画は動画情報が届いた時点で描画する (サーバー描画を待たない)
+    function clearRecommendSkeleton() {
+        document.querySelectorAll('#recommend-column .yt-recommend-skeleton-card').forEach((n) => n.remove());
+    }
+
     function renderRecommended(items) {
         const col = document.getElementById('recommend-column');
-        if (!col || !Array.isArray(items) || !items.length) return;
+        if (!col) return;
+        clearRecommendSkeleton();
+        if (!Array.isArray(items) || !items.length) return;
         if (col.querySelector('.yt-recommend-card')) return;
         const frag = document.createDocumentFragment();
         items.forEach((v) => {
@@ -1793,8 +1478,106 @@
         }
     }
 
+
+    // ---------- プレイリスト (順次取得して描画) ----------
+    let playlistState = null; // { title, videos, index }
+
+    function renderPlaylistPanel(videos, title) {
+        const panel = document.getElementById('playlist-panel');
+        if (!panel) return;
+        const holder = document.getElementById('playlist-items');
+        const head = panel.querySelector('.yt-playlist-panel-header > div > span');
+        if (head && title) head.textContent = title;
+        holder.replaceChildren();
+        const frag = document.createDocumentFragment();
+        videos.forEach((pv, i) => {
+            const a = document.createElement('a');
+            a.href = '/watch?v=' + encodeURIComponent(pv.videoId) + '&list=' + encodeURIComponent(PLAYLIST_ID);
+            a.className = 'yt-playlist-panel-item' + (pv.videoId === videoId ? ' active' : '');
+            const num = el('div', 'yt-playlist-panel-num', String(i + 1));
+            const wrap = el('div', 'yt-playlist-panel-thumb-wrapper');
+            const img = document.createElement('img');
+            img.className = 'yt-playlist-panel-thumb';
+            img.loading = 'lazy';
+            img.decoding = 'async';
+            img.alt = '';
+            img.src = '/thumbnail?v=' + encodeURIComponent(pv.videoId);
+            img.onerror = () => { img.style.opacity = '0.3'; };
+            wrap.appendChild(img);
+            const details = el('div', 'yt-playlist-panel-details');
+            details.append(el('div', 'yt-playlist-panel-title', pv.title || ''), el('div', 'yt-playlist-panel-author', pv.author || ''));
+            a.append(num, wrap, details);
+            frag.appendChild(a);
+        });
+        holder.appendChild(frag);
+    }
+
+    async function loadPlaylist() {
+        if (!PLAYLIST_ID) return;
+        try {
+            const data = await fetchJson(`/api/playlist/${encodeURIComponent(PLAYLIST_ID)}`, 10000);
+            const videos = (data && Array.isArray(data.videos)) ? data.videos : [];
+            if (!videos.length) return;
+            const index = videos.findIndex((v) => v.videoId === videoId);
+            playlistState = { title: data.title || '', videos, index };
+            renderPlaylistPanel(videos, data.title);
+        } catch (e) {
+            console.warn('[playlist] load failed', e);
+        }
+    }
+
+    // 最後まで再生したら「次の動画」を5秒で再生する (キャンセル可)
+    const NEXT_UP_SECONDS = 5;
+    let nextUpTimer = null;
+
+    function hideNextUp() {
+        clearInterval(nextUpTimer);
+        nextUpTimer = null;
+        document.getElementById('next-up').hidden = true;
+    }
+
+    function showNextUp() {
+        if (!playlistState || playlistState.index < 0) return;
+        const next = playlistState.videos[playlistState.index + 1];
+        const box = document.getElementById('next-up');
+        const title = document.getElementById('next-up-title');
+        const name = document.getElementById('next-up-name');
+        const count = document.getElementById('next-up-count');
+        const playBtn = document.getElementById('next-up-play');
+        if (!next) {
+            title.textContent = 'プレイリストの最後まで再生しました';
+            name.textContent = '';
+            count.textContent = '';
+            playBtn.hidden = true;
+            box.hidden = false;
+            return;
+        }
+        title.textContent = '次の動画を再生しますか？';
+        name.textContent = next.title || '';
+        playBtn.hidden = false;
+        box.hidden = false;
+        let left = NEXT_UP_SECONDS;
+        const go = () => { location.href = '/watch?v=' + encodeURIComponent(next.videoId) + '&list=' + encodeURIComponent(PLAYLIST_ID); };
+        count.textContent = `${left} 秒後に再生します`;
+        clearInterval(nextUpTimer);
+        nextUpTimer = setInterval(() => {
+            left -= 1;
+            if (left <= 0) { clearInterval(nextUpTimer); go(); return; }
+            count.textContent = `${left} 秒後に再生します`;
+        }, 1000);
+        playBtn.onclick = go;
+    }
+
+    video.addEventListener('ended', () => { if (playlistState) showNextUp(); });
+    document.getElementById('next-up-cancel').addEventListener('click', hideNextUp);
+
     // ---------- Init ----------
+    video.removeAttribute('controls');
+    applyVolume();
     setCandidates(SERVER_STREAMS, SERVER_VIDEO_URLS);
+    renderVxCaptionMenu(null);
+    loadCaptions();
+    loadPlaylist();
     if (!SERVER_HAS_INFO) loadVideoInfoFromApi();
     if (!SERVER_STREAMS.length && !SERVER_VIDEO_URLS.length) loadStreamsFromApi();
     setQualityLabel('自動');

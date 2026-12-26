@@ -298,51 +298,98 @@
     </div>
 </div>
 
+<div id="recommend-sentinel" aria-hidden="true" style="height:1px;"></div>
+<div id="recommend-status" class="recommend-status" aria-live="polite" style="text-align:center;padding:18px 0;color:var(--text-secondary,#888);font-size:0.85rem;"></div>
 <script>
-document.addEventListener("DOMContentLoaded", function() {
-    fetch("/api/recommended")
-        .then(response => response.json())
-        .then(videos => {
-            const grid = document.getElementById("video-grid");
-            grid.innerHTML = ""; // 読み込み完了後にスケルトン表示を消去
-            videos.forEach((video, index) => {
-                const card = document.createElement("a");
-                card.href = `/watch?v=${video.videoId}`;
-                card.className = "video-card";
-                card.style.animationDelay = `${index * 0.05}s`;
+(function () {
+    const grid = document.getElementById("video-grid");
+    const sentinel = document.getElementById("recommend-sentinel");
+    const statusEl = document.getElementById("recommend-status");
+    const seen = new Set();
+    let nextPage = 1;
+    let loading = false;
+    let finished = false;
 
-                let metaText = "";
-                if (video.viewCountText) {
-                    metaText += video.viewCountText;
-                } else if (video.viewCount) {
-                    metaText += `${video.viewCount} 回視聴`;
-                }
-                if (video.publishedText) {
-                    if (metaText) metaText += " • ";
-                    metaText += video.publishedText;
-                }
+    function makeCard(video, index) {
+        const card = document.createElement("a");
+        card.href = `/watch?v=${encodeURIComponent(video.videoId)}`;
+        card.className = "video-card";
+        card.style.animationDelay = `${Math.min(index, 24) * 0.05}s`;
 
-                card.innerHTML = `
-                    <div class="video-thumbnail">
-                        <img src="/thumbnail?v=${video.videoId}" alt="${video.title}" loading="lazy">
-                    </div>
-                    <div class="video-info">
-                        <div class="video-details">
-                            <div class="video-title"></div>
-                            <div class="video-author"></div>
-                            <div class="video-meta"></div>
-                        </div>
-                    </div>
-                `;
+        let metaText = "";
+        if (video.viewCountText) metaText += video.viewCountText;
+        else if (video.viewCount) metaText += `${video.viewCount} 回視聴`;
+        if (video.publishedText) {
+            if (metaText) metaText += " • ";
+            metaText += video.publishedText;
+        }
 
-                card.querySelector(".video-title").textContent = video.title || "";
-                card.querySelector(".video-author").textContent = video.author || "";
-                card.querySelector(".video-meta").textContent = metaText;
+        card.innerHTML = `
+            <div class="video-thumbnail">
+                <img src="/thumbnail?v=${encodeURIComponent(video.videoId)}" alt="" loading="lazy">
+            </div>
+            <div class="video-info">
+                <div class="video-details">
+                    <div class="video-title"></div>
+                    <div class="video-author"></div>
+                    <div class="video-meta"></div>
+                </div>
+            </div>`;
+        card.querySelector(".video-title").textContent = video.title || "";
+        card.querySelector(".video-author").textContent = video.author || "";
+        card.querySelector(".video-meta").textContent = metaText;
+        return card;
+    }
 
-                grid.appendChild(card);
-            });
-        })
-        .catch(err => console.error("Failed to load recommended videos:", err));
-});
+    async function loadNextPage() {
+        if (loading || finished) return;
+        loading = true;
+        statusEl.textContent = "読み込み中...";
+        try {
+            const res = await fetch(`/api/recommended?page=${nextPage}`, { cache: "no-store" });
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            const data = await res.json();
+            const fresh = (data.items || []).filter((v) => v.videoId && !seen.has(v.videoId));
+            fresh.forEach((v) => seen.add(v.videoId));
+
+            if (nextPage === 1) grid.innerHTML = "";
+            const base = grid.children.length;
+            fresh.forEach((v, i) => grid.appendChild(makeCard(v, base + i)));
+
+            nextPage += 1;
+            if (!data.has_more) finished = true;
+            if (!grid.children.length) {
+                statusEl.textContent = "表示できるおすすめがありません";
+                finished = true;
+            } else {
+                statusEl.textContent = finished ? "" : "";
+            }
+        } catch (err) {
+            console.error("Failed to load recommended videos:", err);
+            if (nextPage === 1) grid.innerHTML = "";
+            statusEl.innerHTML = "";
+            const retry = document.createElement("button");
+            retry.type = "button";
+            retry.textContent = "再読み込み";
+            retry.style.cssText = "padding:6px 14px;border-radius:999px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer;";
+            retry.onclick = () => { statusEl.textContent = ""; loadNextPage(); };
+            statusEl.appendChild(retry);
+        } finally {
+            loading = false;
+            // 画面下の番兵が見えたままなら続けて読む (初回表示でスクロール不要の場合にも対応)
+            if (!finished && sentinel.getBoundingClientRect().top < window.innerHeight + 600) {
+                loadNextPage();
+            }
+        }
+    }
+
+    if ("IntersectionObserver" in window) {
+        new IntersectionObserver((entries) => {
+            if (entries.some((e) => e.isIntersecting)) loadNextPage();
+        }, { rootMargin: "600px 0px" }).observe(sentinel);
+    }
+    document.addEventListener("DOMContentLoaded", loadNextPage);
+    if (document.readyState !== "loading") loadNextPage();
+})();
 </script>
 {% endblock %}

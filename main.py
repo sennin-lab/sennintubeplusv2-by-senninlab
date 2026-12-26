@@ -15,6 +15,7 @@ from app.search import router as search_router
 from app.video import router as video_router
 from app.channel import router as channel_router
 from app.short import router as short_router
+from app.sitefetch import router as sitefetch_router
 
 SOURCES = {
     "Education - Toka_Kun_-1": "https://raw.githubusercontent.com/toka-kun/Education/refs/heads/main/keys/key1.json",
@@ -90,6 +91,7 @@ templates = Jinja2Templates(directory="templates")
 templates.env.add_extension("jinja2.ext.do")
 
 app.include_router(search_router)
+app.include_router(sitefetch_router)
 app.include_router(video_router)
 app.include_router(channel_router)
 app.include_router(short_router)
@@ -108,7 +110,11 @@ async def custom_http_exception_handler(request: Request, exc: StarletteHTTPExce
 
 
 @app.get("/api/recommended")
-async def get_recommended_api(request: Request):
+async def get_recommended_api(request: Request, page: int = Query(1, ge=1)):
+    """おすすめ (無限スクロール用)。page ごとに検索キーワードを進め、重複を除いて返す。"""
+    from app.prefs import show_shorts
+    from app.search import fetch_invidious, _is_short_item
+
     try:
         search_history_json = request.cookies.get("search_history", "[]")
         search_history = json.loads(search_history_json)
@@ -120,39 +126,41 @@ async def get_recommended_api(request: Request):
         if search_history
         else ["ボカロ", "VTuber", "ゲーム実況", "音楽", "ニュース"]
     )
+    show_short = show_shorts(request)
 
     async def fetch_keyword_results(kw):
         try:
-            from app.search import fetch_invidious
             res = await fetch_invidious(
-                "/search", {"q": kw, "page": 1, "type": "video"}, list_type="search"
+                "/search", {"q": kw, "page": page, "type": "video"}, list_type="search"
             )
             if isinstance(res, list):
                 return [
-                    item
-                    for item in res
+                    item for item in res
                     if item.get("type") == "video" and item.get("videoId")
+                    and (show_short or not _is_short_item(item))
                 ]
         except:
             pass
         return []
 
-    tasks = [fetch_keyword_results(kw) for kw in recent_keywords]
-    results_list = await asyncio.gather(*tasks)
+    results_list = await asyncio.gather(*(fetch_keyword_results(kw) for kw in recent_keywords))
 
-    recommended_videos = []
+    # キーワードを交互に混ぜ、同じ動画は1回だけ出す
+    items = []
     seen_ids = set()
-    for res in results_list:
-        for item in res:
-            vid = item.get("videoId")
-            if vid and vid not in seen_ids:
-                seen_ids.add(vid)
-                recommended_videos.append(item)
+    longest = max((len(r) for r in results_list), default=0)
+    for i in range(longest):
+        for res in results_list:
+            if i < len(res):
+                vid = res[i].get("videoId")
+                if vid and vid not in seen_ids:
+                    seen_ids.add(vid)
+                    items.append(res[i])
 
-    random.shuffle(recommended_videos)
-    recommended_videos = recommended_videos[:24]
-
-    return JSONResponse(content=recommended_videos)
+    return JSONResponse(
+        content={"items": items, "page": page, "has_more": any(results_list)},
+        headers={"Cache-Control": "no-store"},
+    )
 
 @app.get("/api/channel_info")
 async def get_channel_info_api(ucid: str):
